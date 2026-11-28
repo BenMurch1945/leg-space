@@ -9681,6 +9681,8 @@ const BEASTS = {
 };
 BEASTS.qilin = {label: 'Qilin', race: 'QILIN', r: 12, hp: 40, spook: 0, curious: 0, still: 99, near: 60, pace: 2.6, tint: 'rgba(240,208,112,.9)', edge: 'rgba(255,240,190,.95)',
   bio: 'Deer-shaped, antlered, scaled where a deer is furred, and quiet. It takes nothing it is not given and goes nowhere it is not led. It followed the crew home from Tallis.'};
+BEASTS.manticore = {label: 'Manticore', race: 'MANTICORE', r: 20, hp: 120, spook: 0, curious: 120, still: 6, near: 90, pace: 1.1, tint: 'rgba(217,130,62,.9)', edge: 'rgba(255,200,140,.95)',
+  bio: 'A lioness the size of a cart, a mouth that goes back too far, and a tail that ends in spines. The crew brought her back from Rusk\u2019s Reach under, and she has not forgotten the taste of the place.'};
 BEASTS.friend = {label: 'A small thing', race: 'THE WOOD', r: 4, hp: 2, spook: 0, curious: 0, still: 99, near: 30, pace: 1.0, tint: 'rgba(200,190,150,.8)', edge: 'rgba(240,235,210,.9)',
   bio: 'One of the small things that live in the glades and see everything that moves in them. When it calls, the Qilin listens.'};
 const MIRAJ_NAMES = ['Burr', 'Tansy', 'Nettle', 'Sorrel', 'Dock', 'Clover', 'Thistle', 'Scrap'];
@@ -9699,6 +9701,7 @@ function cageBeastsSeed(kind){
   let n = 0;
   if(kind === 'grass' && houndHome()){ const p = spot(); state.civs.push(beastMake('hound', p.x, p.y)); n++; }
   if(kind === 'forest' && ship.qilinHome){ const p = spot(); state.civs.push(beastMake('qilin', p.x, p.y, 'The Qilin')); n++; }
+  if(kind === 'crag' && ship.manticoreHome){ const p = spot(); const mc = beastMake('manticore', p.x, p.y, 'The Manticore'); mc.sex = 'FEMALE'; if(ship.manticoreHurt) mc.hurt = true; state.civs.push(mc); n++; }
   if(kind === 'desert'){
     const c = spot();
     const gone = ((ship.erinaWrath && ship.erinaWrath.dead) || []).filter(d => d.kind === 'miraj').map(d => d.name);
@@ -11533,6 +11536,7 @@ function cageContents(kind){
   if(kind === 'grass') return houndHome() ? 'The Glass Hound is in there.' : 'Nothing lives in it yet. The Glass Hound would, if it came home.';
   if(kind === 'desert') return 'Eight al-mi\u2019raj live in it.';
   if(kind === 'forest') return ship.qilinHome ? 'The Qilin lives in it.' : 'Nothing lives in it yet. Erina is waiting for something to put in it.';
+  if(kind === 'crag') return ship.manticoreHome ? 'The Manticore lives in it' + (ship.manticoreHurt ? ', mending.' : '.') : 'Nothing lives in it yet. It was built for the Manticore, if she comes home.';
   return '';
 }
 function houndHome(){ const j = ship.erinaJob; return !!(j && j.state === 'paid' && j.alive); }
@@ -12055,6 +12059,12 @@ const REACH_LEVEL = {
   // the roads in: Blackhooks who were out on the salvage runs come back to the noise
   spawners: [{x: 0.30, y: 0.05, label: 'the north road'}, {x: 0.045, y: 0.50, label: 'the west gate'}, {x: 0.60, y: 0.95, label: 'the south lane'}],
   reinforce: {from: 3, every: 4, cap: 10, size: [2, 3]},
+  // (28 Nov) the dressing: a proud sign at the gate, an older marker nobody took down, the wreck's own name
+  labels: [
+    {x: 0.045, y: 0.455, text: 'RUSK\u2019S REACH', sub: 'EST. CAPT. RUSK', size: 26, color: 'rgba(224,163,62,.9)'},
+    {x: 0.045, y: 0.545, text: 'DEADWEIGHT', sub: 'SALVAGE 4 \u00B7 KEEP CLEAR', size: 14, color: 'rgba(160,150,130,.5)', old: true},
+    {x: 0.905, y: 0.34, text: 'THE KESTREL', sub: 'WILDLIFE TRANSPORT \u00B7 HOLED', size: 14, color: 'rgba(159,224,216,.6)'},
+  ],
   scatter: {
     // where she might be when you arrive: streets, yards, and inside the buildings she has already been through
     starts: [
@@ -12297,7 +12307,7 @@ function scatterEnemies(L){
     e.x = p.x; e.y = p.y; e.home = {x: p.x, y: p.y}; e.facing = Math.random() * Math.PI * 2;
   }
 }
-function reachIdx(){ let i = LEVELS.indexOf(REACH_LEVEL); if(i < 0 && DEV_CRATE){ LEVELS.push(REACH_LEVEL); i = LEVELS.length - 1; } return i; }
+function reachIdx(force){ let i = LEVELS.indexOf(REACH_LEVEL); if(i < 0 && (DEV_CRATE || force)){ LEVELS.push(REACH_LEVEL); i = LEVELS.length - 1; } return i; }
 function reachDrop(){ const i = LEVELS.indexOf(REACH_LEVEL); if(i >= 0) LEVELS.splice(i, 1); return i >= 0; }
 function reachTestIdx(){ let i = LEVELS.indexOf(REACH_TEST); if(i < 0 && DEV_CRATE){ LEVELS.push(REACH_TEST); i = LEVELS.length - 1; } return i; }
 function reachTestDrop(){ const i = LEVELS.indexOf(REACH_TEST); if(i >= 0) LEVELS.splice(i, 1); return i >= 0; }
@@ -12472,6 +12482,9 @@ const CHARTER_JOBS = {
   qilin: {mission: 'qilin', dest: 'TALLIS', ticketLine: 'Erina\u2019s passage. She pays up front too, and she is not paying for your odds; she is paying for the animal\u2019s.',
     launch: 'The Gannet lifts the moment this is pressed: thirty seconds of hard burn to Tallis, whatever the dark holds on the way, and the green moon at the end of it. Everyone aboard is going. The Orrix stays docked.',
     launchSub: 'THE QILIN \u00B7 ERINA\u2019S EXOTICS'},
+  manticore: {mission: 'manticore', dest: 'ORVEN', ticketLine: 'Erina\u2019s passage again. A long burn to a bad town, and she is paying for what comes back in the hold.',
+    launch: 'The Gannet lifts the moment this is pressed: thirty seconds of hard burn to Orven, whatever the dark holds on the way, and Rusk\u2019s Reach at the end of it, with the Manticore somewhere in its streets. Everyone aboard is going. The Orrix stays docked.',
+    launchSub: 'THE MANTICORE RUN \u00B7 ERINA\u2019S EXOTICS'},
 };
 function charterJob(){ return (ship.charter && ship.charter.job) || 'spindle'; }
 function charterJobDef(){ return CHARTER_JOBS[charterJob()]; }
@@ -12707,7 +12720,7 @@ function cargoPlace(xf){
   for(const e of cargo.enemies){ state.enemies.push(Object.assign({}, e, {x: px(e), y: py(e)})); n++; }
   for(const cv of cargo.civs){
     const c2 = Object.assign({}, cv, {x: px(cv), y: py(cv)}); c2.tx = c2.x; c2.ty = c2.y; c2.home = {x: c2.x, y: c2.y};
-    if(c2.beast && c2.beast.state === 'down' && xf && state.portDock){ c2.beast.state = 'follow'; c2.beast.follow = (pc() || state.squad[0]).name; }   // home: it has come round
+    if(c2.beast && c2.beast.state === 'down' && xf && state.portDock && !c2.under){ c2.beast.state = 'follow'; c2.beast.follow = (pc() || state.squad[0]).name; }   // home: it has come round (a crated animal stays under)
     state.civs = state.civs || []; state.civs.push(c2); n++;
   }
   for(const p of cargo.props){ state.props = state.props || []; state.props.push(Object.assign({}, p, {x: px(p), y: py(p)})); n++; }
@@ -12716,8 +12729,98 @@ function cargoPlace(xf){
   return n;
 }
 function charterArrive(dir){
-  if(dir === 'out') return charterJob() === 'qilin' ? charterLandQilin() : charterLandSpindle();
-  return charterJob() === 'qilin' ? charterHomeQilin() : charterHome();
+  if(dir === 'out') return charterJob() === 'qilin' ? charterLandQilin() : charterJob() === 'manticore' ? charterLandReach() : charterLandSpindle();
+  return charterJob() === 'qilin' ? charterHomeQilin() : charterJob() === 'manticore' ? charterHomeReach() : charterHome();
+}
+// (Ben, 28 Nov) the Gannet sets the crew down beside the wreck on the east edge of Rusk's Reach and lifts again: she will not sit in that town.
+// No hull on the map; the pickup is named when the animal is bagged (or lost), and the Gannet comes down there.
+function charterLandReach(){
+  ship.charter.state = 'spindle';
+  const alive = SQUAD_DEFS.map((d, k) => d.dead ? -1 : k).filter(k => k >= 0);
+  leaveShipDeck();
+  rosterSelection = alive.slice(0, 4);
+  levelIdx = reachIdx(true); usingCustom = false;
+  rosterDeployed = true;
+  const r = document.getElementById('roster'); if(r && r.classList) r.classList.add('hidden');
+  restart();
+  state.charterGround = true;
+  state.charterZone = null;
+  state.pickupFlight = true;
+  { const cc = cacheAt(W * 0.93, H * 0.44); cc.name = 'The Kestrel \u00B7 the broken cages'; cc.loot.push(cubeItem('kestrel_manifest', 'V. Oduya', null)); }   // what the wreck has to say
+  chronicle('event', 'The Gannet put down beside the wreck on the edge of Rusk\u2019s Reach, long enough for the ramp, and lifted. The town was already shooting at something.');
+  shipSave();
+  return true;
+}
+// home: the crew come down the ramp in Bay 3 and Hesper's people winch the crate out behind them; Erina pays at her counter
+function charterHomeReach(){
+  const ch = ship.charter;
+  leaveShipDeck();
+  enterPort('hangar');
+  const g = HANGAR_PORT.gannet;
+  const hx = g.hatch.x * W, hy = g.hatch.y * H;
+  state.squad.forEach((c, i) => { c.x = hx - 40 + i * 28; c.y = hy - 70 - (i % 2 ? 26 : 0); unstickFromWalls(c); c.facing = Math.PI / 2; });
+  cargoPlace(g.xf);
+  camFocusCrew(2.4);
+  const ms = ship.missions && ship.missions.manticore;
+  const pt = erinaCounterPoint();
+  if(ms && ms.state === 'open') ms.waypoint = {port: 'gateway', district: 'cross', x: pt.x, y: pt.y, label: 'ERINA\u2019S COUNTER', t0: performance.now()};
+  moodPush('Hesper Dunmore', ch.rescued ? {t: 0.5, j: 0.5, a: -1} : {a: -1}, ch.rescued ? 'flew the crew back from Orven with a Manticore in the hold' : 'flew the crew back from Orven with nothing', 'trade');
+  if(ch.rescued){
+    ch.state = 'home';
+    const mc = (state.civs || []).find(cv => cv.beast && cv.beast.kind === 'manticore');
+    if(mc){ mc.beast.state = 'down'; mc.under = true; mc.crated = true; }
+    chronicle('contract', 'The Gannet came back from Orven with the Manticore under in the hold' + (ch.hpFrac < 0.6 ? ', torn about and breathing shallow' : ', breathing like a bellows') + '. Hesper\u2019s people winched the crate out and would not stand near it.');
+    const shown = showEventModal('THE GANNET \u00B7 BAY 3', 'The ramp comes down and nobody in the hangar goes near it. Hesper\u2019s people bring the winch and take the crate out at the end of the longest chain they own. ' +
+      (ch.hpFrac < 0.6 ? 'She is breathing, shallow and fast, and there is a lot of Blackhook lead in her. ' : 'She is breathing like a bellows, and the crate creaks when she does. ') +
+      'Erina is at her counter on the Cross. Go and be paid.', [{label: 'GO TO ERINA', cb: () => {}}], {sub: 'THE MANTICORE \u00B7 CRATED'});
+    void shown;
+  }else{
+    ch.state = 'news'; ch.outcome = ch.blood ? 'blood' : 'grief';
+    chronicle('contract', ch.blood ? 'The Gannet came back from Orven with an empty hold. The Manticore is dead in Rusk\u2019s Reach. Somebody has to tell Erina.'
+      : 'The Gannet came back from Orven with an empty hold. The Manticore is still loose in Rusk\u2019s Reach, and the Blackhooks are still losing to it.');
+    const shown = showEventModal('THE GANNET \u00B7 BAY 3', (ch.blood ? 'The ramp comes down on an empty hold. Hesper Dunmore looks at the crew the way she looks at a bet that lost, and then away.'
+      : 'The ramp comes down on an empty hold. Orven keeps what it had.') + ' Erina is at her counter on the Cross. She will want to hear it from the crew.', [{label: 'GO AND TELL HER', cb: () => {}}]);
+    void shown;
+  }
+  quietFor(SIT_GAP_MS);
+  shipSave();
+  return true;
+}
+// the counter: she pays by the animal's condition, not the crew's trouble
+function manticoreSettle(){
+  const ch = ship.charter; if(!ch || ch.job !== 'manticore' || ch.state !== 'home') return false;
+  const whole = (ch.hpFrac == null ? 1 : ch.hpFrac) >= 0.6;
+  const due = whole ? (ch.due || 1500) : 1000;
+  ship.credits += due;
+  state.civs = (state.civs || []).filter(cv => !(cv.beast && cv.beast.kind === 'manticore'));
+  ship.manticoreHome = true; ship.manticoreHurt = !whole;
+  ch.state = 'done';
+  missionEnd('manticore', 'done');
+  charterReadoutShow();
+  if(whole) moodPush('Erina Jones', {j: 2, t: 2, a: -1}, 'the Manticore came home whole', 'trade');
+  else moodPush('Erina Jones', {j: 1, t: 0.5, f: 0.5, a: -1}, 'the Manticore came home shot about', 'stock');
+  lifeNote && lifeNote('Erina Jones', 'rehomed a Manticore in the crag cage');
+  chronicle('trade', whole ? 'Erina paid ' + due + ' CR for the Manticore and had the crate carried through the back to the crag before the ink was dry. She did not haggle.'
+    : 'Erina paid ' + due + ' CR for a Manticore with Blackhook lead in her, and said the rest would come when the animal could stand. It went through the back to the crag.');
+  shipCreditsRefresh && shipCreditsRefresh();
+  shipSave();
+  return true;
+}
+function manticoreNews(){
+  const ch = ship.charter; if(!ch || ch.job !== 'manticore' || ch.state !== 'news') return false;
+  const o = ch.outcome;
+  ch.state = o;
+  missionEnd('manticore', o);
+  if(o === 'blood'){
+    moodPush('Erina Jones', {t: -3, f: -3, j: -2}, 'the crew let the Manticore die', 'stock');
+    chronicle('contract', 'Erina heard the Manticore was dead from the crew who went for her. She closed the ledger on the line without a word.');
+  }else{
+    moodPush('Erina Jones', {t: -1, j: -1}, 'the crew came back from Orven without the Manticore', 'stock');
+    chronicle('contract', 'Erina heard the Manticore was still loose on Orven. The line stays open in her book, and so does the question of why the crew came back.');
+  }
+  charterReadoutShow();
+  shipSave();
+  return true;
 }
 // the Gannet puts down at the wood's edge: the party is named, the friends are in the glades, the feed is counted
 function charterLandQilin(){
@@ -13654,14 +13757,21 @@ function charterDepart(withHim){
   ship.charter.rescued = !!withHim;
   if(withHim && state.pkg && !(charterJob() === 'qilin' && qilinFoe() && qilinFoe().tamed)){ state.pkg.delivered = true; }
   if(charterJob() === 'qilin'){ const q9 = qilinFoe(); ship.charter.tamed = !!(q9 && q9.tamed && withHim); ship.charter.blood = !!state.quarryDead; ship.charter.taken = !!state.qilinTaken; }   // the wood is left behind in a moment; remember what happened in it
-  hullCargoSnap(currentLevel().gannet || SPINDLE_LEVEL.gannet);   // what is in the hull comes up with her
+  if(charterJob() === 'manticore'){
+    // (28 Nov) no hull on this map: the crew and the crated animal are the cargo, nothing else comes up the ramp
+    ship.charter.blood = !!state.quarryDead; ship.charter.hpFrac = state.pkg ? (state.pkg.hpFrac == null ? 1 : state.pkg.hpFrac) : 0;
+    const cargo = {enemies: [], civs: [], props: [], squad: {}};
+    if(withHim && state.pkg){ const mc = beastMake('manticore', 0.5, 0.42, 'The Manticore'); mc.beast.state = 'down'; mc.darted = true; mc.under = true; mc.hpFrac = ship.charter.hpFrac; cargo.civs.push(mc); }
+    ship.charter.cargo = cargo;
+  }else hullCargoSnap(currentLevel().gannet || SPINDLE_LEVEL.gannet);   // what is in the hull comes up with her
   if(!state.winReady && !state.over){ state.winReady = true; state.winTurn = state.turn; state.missionFree = true; state.invoiceSnap = JSON.parse(JSON.stringify(state.invoice || {})); }
   win();   // the count: careers, injuries, the itemised readout; nothing is paid here
   const ov = document.getElementById('overlay'); if(ov && ov.style) ov.style.display = 'none';
-  state.charterShow = charterJob() !== 'qilin';   // (Ben, 5 Nov) the Qilin's readout waits until Erina has it, or the news
+  state.charterShow = !['qilin', 'manticore'].includes(charterJob());   // (Ben, 5 Nov) the animal readouts wait until Erina has it, or the news
   ship.charter.state = 'back';
   state.charterGround = false; state.charterZone = null;
   if(charterJob() === 'qilin') chronicle('contract', withHim ? 'The Qilin went up the Gannet\u2019s ramp and the ramp came up behind it.' : 'The Gannet lifted off Tallis with an empty hold.');
+  else if(charterJob() === 'manticore') chronicle('contract', withHim ? 'The Gannet came down on the pickup with the Blackhooks shooting at her, the crew went up the ramp with the Manticore between them, and the ramp came up.' : 'The Gannet came down on the pickup and lifted again with an empty hold.');
   else chronicle('contract', withHim ? 'Anselm Venn came up the Gannet\u2019s ramp in somebody\u2019s arms, and the ramp came up behind him.' : 'The Gannet lifted off Spindle with an empty berth. Anselm Venn stayed in the caves.');
   enterGannetDeck();
   charterFlight('back');
@@ -15248,6 +15358,15 @@ function tickProps(dt){
 const PACKABLE = {trinket: true, gear: true, mission: true, weapon: true, datacube: true};
 // ---- data cubes: a letter in this universe. Title on the tile, who carried it underneath, the text when opened ----
 const CUBES = {
+  kestrel_manifest: {
+    title: 'The Kestrel, cargo manifest',
+    mission: 'manticore',
+    text: () => 'KESTREL, independent registry, wildlife transport. Master: V. Oduya. Cargo, live, for delivery to no port the manifest names:\n\n' +
+      'HOLD 1: Manticore, female, adult, 410 kg. Sedation: two darts per watch, no more; tolerance noted, the third does nothing. Feeds every three days; do not feed on the day of handling. Breaks doors.\n' +
+      'HOLD 2: Barghest, male, juvenile. Cage breached on impact; animal not recovered.\n' +
+      'HOLD 3: Cockatrice, pair. Cage intact; animals removed by salvage crew, destination unknown.\n\n' +
+      'Last entry, by hand: they hit the engines from the ground. Rusk\u2019s Reach. Whoever reads this, the cat is loose and she is hungry.',
+  },
   whyme_order: {
     title: 'Terms, Tallow Street',
     mission: 'whyme',
@@ -15300,6 +15419,8 @@ const MISSIONS = {
   spindle: {name: 'A Brother on Spindle', kind: 'CONTRACT', issuer: 'Oskar Venn \u00B7 a brother',
     waypoint: {port: 'gateway', district: 'cross', x: 0.865, y: 0.335, label: 'THE SHIPPERS'}},
   qilin: {name: 'The Qilin', kind: 'CONTRACT', issuer: 'Erina Jones \u00B7 Erina\u2019s Exotics',
+    waypoint: {port: 'gateway', district: 'cross', x: 0.865, y: 0.335, label: 'THE SHIPPERS'}},
+  manticore: {name: 'The Manticore Run', kind: 'CONTRACT', issuer: 'Erina Jones \u00B7 Erina\u2019s Exotics',
     waypoint: {port: 'gateway', district: 'cross', x: 0.865, y: 0.335, label: 'THE SHIPPERS'}},
   cleanup: {name: 'Cleanup on Tallow Street', waypoint: null},   // retired 26 Oct; kept so old saves read
 };
@@ -15515,6 +15636,23 @@ function quarryHudSync(){
 }
 // (Ben, 27 Nov) the tells. An eye over anyone who can see an operator this instant; a faded ? over anyone holding a last-known
 // position of you and nothing fresher. The cone says the mood; this says who has you.
+// (28 Nov) words on the ground: a level may name its places (the sign at the gate, the old marker, the wreck)
+function drawLevelLabels(){
+  const L = currentLevel(); if(!L.labels || state.shipDeck) return;
+  const z = Math.max(0.5, Math.min(2, cam.zoom || 1));
+  for(const lb of L.labels){
+    const x = lb.x * W, y = lb.y * H, fs = (lb.size || 14) / Math.max(1, z * 0.9);
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.font = (lb.old ? "700 " : "800 ") + fs.toFixed(1) + "px 'Cinzel',serif";
+    ctx.fillStyle = lb.color || 'rgba(232,224,204,.7)';
+    if(lb.old){ ctx.translate(x, y); ctx.rotate(-0.06); ctx.translate(-x, -y); }
+    ctx.fillText(lb.text, x, y);
+    if(lb.sub){ ctx.font = "700 " + (fs * 0.42).toFixed(1) + "px 'Space Grotesk',sans-serif"; ctx.fillText(lb.sub, x, y + fs * 0.75); }
+    if(lb.old){ ctx.strokeStyle = lb.color || 'rgba(232,224,204,.5)'; ctx.lineWidth = 1.5 / z; ctx.beginPath(); ctx.moveTo(x - fs * 2.2, y - fs * 0.3); ctx.lineTo(x + fs * 2.2, y - fs * 0.25); ctx.stroke(); }
+    ctx.restore();
+  }
+}
 function drawContactTells(){
   if(state.shipDeck && !state.deckCombat) return;
   const z = Math.max(0.5, Math.min(2, cam.zoom || 1)), fs = 11 / z;
@@ -15545,6 +15683,7 @@ function drawContactTells(){
   }
 }
 function drawBeastDoing(){
+  drawLevelLabels();
   drawContactTells();
   quarryHudSync();
   for(const e of (state.enemies || [])){
@@ -16480,7 +16619,7 @@ function castPlacements(){
 // weight for the draw; req {dayMin, lawMin, lawMax, rep:[{fac,min,max}]}; excludes; cast that must be alive;
 // pinned() = already in play across visits; done() = spent for this run. The draw is the ONLY dice here,
 // and it is seeded: the same visit always rolls the same situations.
-const BUILD = '27 Nov \u00B7 THE REACH, STAGE TWO H';   // stamped in the landing log so a stale file is caught in one glance
+const BUILD = '28 Nov \u00B7 THE MANTICORE RUN, STAGE THREE';   // stamped in the landing log so a stale file is caught in one glance
 const SITUATIONS = {
   wrongaddress: {name: 'Wrong Address', kind: 'ambient', weight: 2, cast: ['Erina Jones']},
   crate: {
@@ -17169,6 +17308,8 @@ const ANIMALS = [
     blurb: 'Big as a dog, hide like frosted glass, bites to hold. Darts, the goad, the screamer; not lead. Down the service hatch by the east arch and back up it carrying.'},
   {id: 'qilin', name: 'Qilin', stars: 4, pay: 900, where: 'Tallis, the old wood', cage: 'forest',
     blurb: 'Deer-shaped, antlered, and not to be caught: tamed, with her feed, three mouthfuls, while a hunting party works the same glades with nets. A passage on the Gannet, there and back.'},
+  {id: 'manticore', name: 'Manticore', stars: 5, pay: 1500, where: 'Orven, Rusk\u2019s Reach', cage: 'crag',
+    blurb: 'A lioness the size of a cart with a tail that throws spines. She came down with a smuggler\u2019s transport the Blackhooks shot out of the sky over their own town, and she has been eating them since. Darts, two a turn; she is to come home breathing. A passage on the Gannet, there and back.'},
   {id: 'peryton', name: 'Peryton', stars: 3, pay: 600, where: 'No lead yet', cage: null, lead: false,
     blurb: 'A winged stag that casts the shadow of a man. She heard of one in the Garn uplands and has heard nothing since.'},
   {id: 'lindworm', name: 'Lindworm', stars: 5, pay: 1500, where: 'No lead yet', cage: null, lead: false,
@@ -17186,6 +17327,15 @@ function animalStatus(a){
     if(!j) return 'OPEN';
     if(j.state === 'paid') return j.alive ? 'IN THE CAGE' : 'DEAD';
     if(j.state === 'dead') return 'DEAD';
+    return 'UNDER WAY';
+  }
+  if(a.id === 'manticore'){
+    const ch = charterOf('manticore');
+    if(ship.manticoreHome) return 'IN THE CAGE';
+    if(!ch) return 'OPEN';
+    if(ch.state === 'done') return 'IN THE CAGE';
+    if(ch.state === 'blood') return 'DEAD';
+    if(ch.state === 'grief') return 'OPEN';
     return 'UNDER WAY';
   }
   if(a.id === 'qilin'){
@@ -17219,7 +17369,34 @@ function qilinOfferModal(cv){
     [{label: 'TAKE THE PASSAGE', cb: () => qilinGive(cv)}, {label: 'NOT TODAY', cb: () => ledgerShow(cv)}], {sub: stars(4) + '\n900 CR \u00B7 TALLIS'});
 }
 // the book, open on the counter
-const ANIMAL_OFFERS = {hound: (cv) => houndOfferModal(cv), qilin: (cv) => qilinOfferModal(cv)};
+// (Ben, 28 Nov) the Manticore Run: Erina's fifth line, open from the first day
+function manticoreOfferModal(cv){
+  return showEventModal('ERINA JONES\nTHE MANTICORE',
+    '\u201CThere is a Manticore loose in Rusk\u2019s Reach, on Orven. The Blackhooks shot down the transport she was in, over their own town, and she has been eating them since. Vicious people. She is not vicious; she is hungry.\u201D ' +
+    'She puts the passage cube on the counter and a dart rifle beside it. \u201CFifteen hundred, breathing. She takes two darts a turn and shrugs off the rest, so do not waste them. Hesper has the hull paid. The Gannet will set you down by the wreck and she will not set down there twice: when the animal is bagged she names a pickup, and I want both of you standing on it.\u201D',
+    [{label: 'TAKE THE PASSAGE', cb: () => manticoreGive(cv)}, {label: 'NOT TODAY', cb: () => ledgerShow(cv)}], {sub: stars(5) + '\n1500 CR \u00B7 ORVEN'});
+}
+function manticoreGive(cv){
+  if(!charterFresh()) return false;
+  ship.charter = {job: 'manticore', state: 'ticket', day: ship.day || 0, due: 1500, rescued: false};
+  const cube = cubeItem('passage', 'Erina Jones', null);
+  const rifle = {kind: 'weapon', key: 'dart', mods: wpnRoll('dart', 1)};
+  const thenRifle = () => counterHandover(rifle, {label: 'a dart rifle', short: 'DART RIFLE', title: 'ERINA JONES\nTHE RIFLE',
+    ask: 'The rifle next. \u201CWhose hands? On loan. Two darts a turn is all she will take; make them the right two.\u201D',
+    say: 'Darts, not lead. She comes home breathing or I do not pay.', counterName: 'Erina\u2019s counter \u00B7 the dart rifle', pc: pc(),
+    onTaken: (op) => { ship.charter.rifleWith = op.name; }, onCounter: () => { ship.charter.rifleWith = 'counter'; }});
+  counterHandover(cube, {label: 'the passage cube', short: 'PASSAGE CUBE', title: 'ERINA JONES\nTHE PASSAGE',
+    ask: 'She puts the cube on the counter. \u201CWhose hands? Hesper reads it and opens the hangar. Then the rifle.\u201D',
+    say: 'Hesper has the hull. Orven is a long burn; bring her back breathing.', counterName: 'Erina\u2019s counter \u00B7 the passage', pc: pc(),
+    onTaken: (op) => { ship.charter.cubeWith = op.name; thenRifle(); }, onCounter: () => { ship.charter.cubeWith = 'counter'; thenRifle(); }});
+  missionStart('manticore');
+  moodPush('Erina Jones', {a: 1.5, t: 0.3}, 'sent the crew for the Manticore', 'trade');
+  quietFor(SIT_GAP_MS);
+  chronicle('event', 'Erina Jones paid the Shippers for a hull to Orven and back, and gave the crew the passage and a dart rifle. There is a Manticore loose in Rusk\u2019s Reach, and the Blackhooks are losing to it.');
+  shipSave();
+  return true;
+}
+const ANIMAL_OFFERS = {hound: (cv) => houndOfferModal(cv), qilin: (cv) => qilinOfferModal(cv), manticore: (cv) => manticoreOfferModal(cv)};
 function ledgerShow(cv){
   const live = animalLive();
   const open = ANIMALS.filter(a => animalStatus(a) === 'OPEN' && ANIMAL_OFFERS[a.id]);
@@ -19845,6 +20022,21 @@ function portTalk(cv){
       return showEventModal('ERINA JONES', em.f <= -2
         ? '\u201CNot you. Not for money, not for anything.\u201D She does not come round the counter. \u201CI saw what you are. Get off my floor.\u201D'
         : '\u201CNo.\u201D The word sits there. \u201CI do not deal with your kind of trouble, and I have stopped pretending I might.\u201D', close);
+    }
+    // (28 Nov) the Manticore: the crate, or the news
+    if(ship.charter && ship.charter.job === 'manticore' && ship.charter.state === 'home'){
+      const whole = (ship.charter.hpFrac == null ? 1 : ship.charter.hpFrac) >= 0.6;
+      return showEventModal('ERINA JONES', whole
+        ? '\u201CHesper\u2019s people would not carry the crate past the door, so I had Juni do it.\u201D She is not quite smiling. \u201CShe is whole. Fifteen hundred, and the crag has been waiting for her.\u201D'
+        : 'She has already been to the crate. \u201CThere is Blackhook lead in her. She will stand, in a month.\u201D She counts out a thousand. \u201CThe rest when she does. That is not a punishment; it is a bet on you.\u201D',
+        [{label: 'HAND HER OVER \u00B7 ' + (whole ? (ship.charter.due || 1500) : 1000) + ' CR', cb: manticoreSettle}].concat(close), {sub: 'THE MANTICORE \u00B7 ' + (whole ? 'WHOLE' : 'HURT')});
+    }
+    if(ship.charter && ship.charter.job === 'manticore' && ship.charter.state === 'news'){
+      const o = ship.charter.outcome;
+      return showEventModal('ERINA JONES', o === 'blood'
+        ? 'She knows before anyone speaks; Hesper\u2019s people talk. \u201CDead.\u201D She closes the ledger on the line. \u201CThe Blackhooks would have done that for nothing.\u201D'
+        : '\u201CStill loose.\u201D She does not close the book. \u201CThen she is still in it. Come back when you can finish it.\u201D',
+        [{label: o === 'blood' ? 'LEAVE' : 'TELL HER', cb: manticoreNews}], {sub: 'THE MANTICORE \u00B7 ' + (o === 'blood' ? 'DEAD' : 'STILL LOOSE')});
     }
     // the Qilin, lost: the news, in person
     if(ship.charter && ship.charter.job === 'qilin' && ship.charter.state === 'news'){
@@ -22577,7 +22769,7 @@ function frame(now){
     if(s.pkg.live){
       const q = s.enemies.find(e => ARCHETYPES[e.type] && ARCHETYPES[e.type].quarry);
       if(q && q.alive && q.ko){
-        s.pkg.live = false; s.pkg.x = q.x; s.pkg.y = q.y;
+        s.pkg.live = false; s.pkg.x = q.x; s.pkg.y = q.y; s.pkg.hpFrac = q.maxHp ? q.hp / q.maxHp : 1;
         s.enemies = s.enemies.filter(e => e !== q);
         addPopup(q.x, q.y - 20, 'DOWN AND BREATHING', '#9fe0d8');
         showBanner('DOWN AND BREATHING \u00B7 BAG IT', '#9fe0d8');
@@ -22589,7 +22781,13 @@ function frame(now){
         s.pkg = null; s.quarryDead = true;
         showBanner('THE QUARRY IS DEAD \u00B7 SHE WANTED IT ALIVE', '#e0483e');
         chronicle('combat', 'The quarry died in the warren. Erina pays for stock, not pelts.');
+        if(s.pickups) pickupName();   // (28 Nov) the pilot still comes for the crew
       }
+    }
+    // (28 Nov) a lost animal, a named pickup, all hands on it: the Gannet comes for the crew anyway
+    if(!s.pkg && s.quarryDead && s.pickupFlight && s.extract && ship.charter && ship.charter.job === 'manticore' && charterSt() === 'spindle' && !s.over){
+      const liveAll = s.squad.filter(c => c.alive);
+      if(liveAll.length && liveAll.every(c => Math.hypot(c.x - s.extract.x, c.y - s.extract.y) < s.extract.r)) charterDepart(false);
     }
     if(s.pkg && !s.pkg.carried){
       if(s.pkgFound && !s.pkg.live) for(const c of aliveChars()){
@@ -22616,6 +22814,10 @@ function frame(now){
         const outside = s.squad.filter(c => c.alive && c !== carrier && Math.hypot(c.x - s.extract.x, c.y - s.extract.y) >= s.extract.r);
         if(outside.length){
           if(!s.allHandsSaid){ s.allHandsSaid = true; showBanner('ALL HANDS TO THE PICKUP \u00B7 ' + outside.map(c => c.name.toUpperCase()).join(', ') + ' STILL OUT', '#e0a33e'); }
+        }else if(s.pickupFlight && ship.charter && ship.charter.job === 'manticore' && charterSt() === 'spindle'){
+          s.pkg.delivered = true;
+          addPopup(carrier.x, carrier.y - carrier.r - 14, 'THE GANNET COMES DOWN', '#6fd6ff');
+          charterDepart(true);   // (28 Nov) the pickup: everyone and the animal, up the ramp and gone
         }else{
           s.pkg.delivered = true;
           addPopup(carrier.x, carrier.y - carrier.r - 14, 'DELIVERED', '#6fd6ff');
@@ -23680,7 +23882,7 @@ function draw(){
       ctx.stroke();
     }
     // suspicious marker
-    if(e.alert === 'suspicious' && e.morale === 'steady'){
+    if(e.alert === 'suspicious' && e.morale === 'steady' && !e.jumpy){   // (28 Nov) a jumpy ganger is not wondering about you: the tells over the head say who has you
       ctx.fillStyle = '#e0a33e';
       ctx.font = "800 12px 'Space Grotesk',sans-serif";
       ctx.textAlign = 'center';
@@ -25117,7 +25319,7 @@ const CROSS_PORT = {
     {x: 0.628, y: 0.852, to: 'cage_grass', label: 'THE GRASSLAND', noCrowd: true, cage: 'grass'},
     {x: 0.662, y: 0.852, to: 'cage_forest', label: 'THE FOREST', noCrowd: true, cage: 'forest'},
     {x: 0.628, y: 0.895, to: 'cage_desert', label: 'THE DESERT', noCrowd: true, cage: 'desert'},
-    {x: 0.662, y: 0.895, label: 'AN EMPTY CAGE', noCrowd: true, cage: 'empty'},
+    {x: 0.662, y: 0.895, to: 'cage_crag', label: 'THE CRAG', noCrowd: true, cage: 'crag'},
     {x: 0.645, y: 0.930, label: 'AN EMPTY CAGE', noCrowd: true, cage: 'empty'},
   ],
   spots: [
@@ -25223,6 +25425,9 @@ const CAGES = {
   forest: {name: 'The Forest', door: 'THE FOREST', world: {w: 3600, h: 2400},
     biome: {ground: '#1d2a1c', ground2: '#162014', tuft: 'rgba(80,120,70,.3)', high: '#2f4a2a', highTop: '#4a7040', low: 'rgba(70,100,60,.6)', fog: '#0a120a'},
     blurb: 'Old trees, close together, and glades where the light gets in. Empty, and kept empty: Erina is waiting for something to put in it.'},
+  crag:   {name: 'The Crag', door: 'THE CRAG', world: {w: 3400, h: 2300},
+    biome: {ground: '#3a2e26', ground2: '#2c231c', tuft: 'rgba(180,140,90,.22)', high: '#5a4536', highTop: '#8a6a50', low: 'rgba(150,110,80,.55)', fog: '#160f0a'},
+    blurb: 'Red rock in steps, a dry riverbed, heat off the stone, and shade under the overhangs. Built for something that hunts across open ground and lies up in the dark of the day.'},
   desert: {name: 'The Desert', door: 'THE DESERT', world: {w: 3600, h: 2200},
     biome: {ground: '#6b5636', ground2: '#5a4729', tuft: 'rgba(230,200,140,.18)', high: '#7a5a3a', highTop: '#a07a4e', low: 'rgba(200,170,110,.5)', fog: '#201808'},
     blurb: 'Red sand, dune on dune, heat that is not quite real, and a drove of al-mi\u2019raj: horned hares the colour of the sand, curious as cats and gone like smoke if you run at them.'},
@@ -25286,6 +25491,7 @@ const DISTRICTS = {
     cage_grass:  {get plan(){ return cageLevel('grass'); }, name: 'the Grassland cage', ship: false, cage: 'grass'},
     cage_forest: {get plan(){ return cageLevel('forest'); }, name: 'the Forest cage', ship: false, cage: 'forest'},
     cage_desert: {get plan(){ return cageLevel('desert'); }, name: 'the Desert cage', ship: false, cage: 'desert'},
+    cage_crag:   {get plan(){ return cageLevel('crag'); }, name: 'the Crag cage', ship: false, cage: 'crag'},
   },
 };
 const PORT_HOME = {gateway: 'cross'};          // where a new run first stands
