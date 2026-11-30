@@ -4992,6 +4992,7 @@ function layout(){
   for(const e of s.enemies){ if(e.side === 'gang'){ e.alert = 'suspicious'; e.jumpy = true; } if(e.type === 'manticore') manticoreInit(e); const dn = (L.enemies || []).find(d => d.name && Math.abs(d.x * W - e.home.x) < 1 && Math.abs(d.y * H - e.home.y) < 1); if(dn && !e.name) e.name = dn.name; }
   for(const w of s.walls) if(w.door && w.hp == null){ w.hp = w.maxHp = 30; }
   if(L.scatter) scatterEnemies(L);   // (Ben, 26 Nov) the settlement is never the same twice: the animal and the people start somewhere else
+  if(L.castSpots) reachCastPlace(L);   // (30 Nov) and the captain and his Minotaurs, somewhere the animal is not
   if(s._chests && s._chests.length){ for(const ch of s._chests) s.enemies.push(ch); s._chests = null; }   // the strongboxes go down after the people
 
   // the range issues its own iron: survives boot-time resize re-racks
@@ -10944,6 +10945,7 @@ function hitEnemy(e, b){
   if(e.type === 'manticore' && e.setting){ if(e.visible) addPopup(e.x, e.y - e.r - 26, 'SET \u00B7 IT DOES NOT FEEL IT', '#f0a860'); spawnBurst(b.x, b.y, 4, '#f0a860', 120); return; }
   // the flinch: a crit from the crew (the gang's lucky rounds do not count), at most once every few turns
   if(e.type === 'manticore' && crit && dmg > 0 && !e.ko && b.team === 'player' && manticoreCanFlinch(e)){ manticoreFlinch(e, 'A HARD HIT'); }   // (Ben, 25 Nov)
+  if(e.reach === 'rusk' && dmg > 0 && !e.dyeShown && e.hp - dmg < e.maxHp * 0.6){ e.dyeShown = true; if(e.visible) addPopup(e.x, e.y - e.r - 26, 'RUSSET AT THE ROOTS', '#c0683a'); chronicle('event', 'A round took Captain Rusk across the scalp and the black came away with it: russet underneath, the colour of a tug hand. Nobody on the street said a word.'); }   // (30 Nov) the dye job
   if(e.type === 'manticore' && e.feedT > 0 && b.owner && b.owner.alive){   // (Ben, 13 Nov) a round in the hide ends the meal; it remembers who
     e.feedT = 0; e.provoked = b.owner;
     e.doing = 'SHOT OFF ITS MEAL \u00B7 AFTER ' + String(b.owner.name || ARCHETYPES[b.owner.type] && ARCHETYPES[b.owner.type].label || 'THE SHOOTER').toUpperCase();
@@ -11839,7 +11841,173 @@ const GANG_CAST = [
    stats: {health: 15, move: 275, strength: 13, aim: 7, bravery: 12, luck: 9, vision: 440, agility: 17, armor: 0, fearless: 0, stealth: 0.6},
    bio: 'Runs the back rooms and the knife. Fast enough that the first anyone knows is the second cut.'},
 ];
-function gangRegister(){ for(const g of GANG_CAST) namedArchetype(g); namedArchetype(DEN_CAST.boss); }
+function gangRegister(){ for(const g of GANG_CAST) namedArchetype(g); namedArchetype(DEN_CAST.boss); for(const r of REACH_CAST) namedArchetype(r); }
+// (Ben, 30 Nov) Rusk's Reach: the captain and his two Minotaurs. People, not a boss fight: they move, they shout, they bleed, they run.
+const REACH_CAST = [
+  {name: 'Captain Rusk', title: 'of the Blackhooks', kind: 'amarok', cls: 'soldier', sex: 'm', color: '#2a2a30', race: 'AMAROK', reach: 'rusk',
+   loadout: {primary: 'revolver', sidearm: 'stdknife'},
+   stats: {health: 30, move: 170, strength: 10, aim: 12, bravery: 9, luck: 9, vision: 400, agility: 9, armor: 0, fearless: 0},
+   bio: 'Leader of the Blackhooks and, in his own telling, one of the great pirate captains of the Known. An Amarok in an expensive dark coat with jet-black fur slicked back hard. The fur is russet under the dye, which nobody mentions. Arrived on a struggling tug with warrants; renamed a town that was already here.',
+   story: 'Vain, ruthless, and terrified of the animal. He wants it dead by somebody else\u2019s hand and his town back by his own name. He will shout orders at anyone wearing the hook, and run from anything with teeth.'},
+  {name: 'Borr', title: 'the elder by seven minutes', kind: 'minotaur', cls: 'breaker', sex: 'm', color: '#8a6a50', race: 'MINOTAUR', reach: 'borr',
+   loadout: {primary: 'stdautogun', sidearm: 'stdknife'},
+   stats: {health: 44, move: 150, strength: 17, aim: 10, bravery: 15, luck: 7, vision: 380, agility: 6, armor: 0, fearless: 0},
+   bio: 'Rusk\u2019s bodyguard, the disciplined one. Knows exactly what his employer is and keeps him alive anyway, as a matter of professional pride. The older twin, and says so.',
+   story: 'He stands between Rusk and whatever is coming, and he would rather retreat than fight the animal. The one thing that would move him off his post is his brother going down.'},
+  {name: 'Gorr', title: 'the younger by seven minutes', kind: 'minotaur', cls: 'breaker', sex: 'm', color: '#a0785a', race: 'MINOTAUR', reach: 'gorr',
+   loadout: {primary: 'sawnoff', sidearm: 'stdknife'},
+   stats: {health: 44, move: 160, strength: 18, aim: 8, bravery: 17, luck: 8, vision: 360, agility: 7, armor: 0, fearless: 0},
+   bio: 'Rusk\u2019s other bodyguard, the enthusiast. Delighted to be working for a successful gang and, at first, delighted by the idea of a Manticore. His loyalty to his brother outranks his loyalty to the captain by a distance.',
+   story: 'He goes at the animal when it is near and at the crew when he sees them. Watching her tear through armed Blackhooks takes some of the shine off. Hurt his brother and he forgets everything but you.'},
+];
+function reachCast(){ return (state.enemies || []).filter(e => e.alive && e.reach); }
+function reachRusk(){ return (state.enemies || []).find(e => e.alive && e.reach === 'rusk') || null; }
+function reachGuard(which){ return (state.enemies || []).find(e => e.alive && e.reach === which) || null; }
+// they arrive with the scatter: one of the cast spots, never the animal's
+function reachCastPlace(L){
+  const s = state;
+  if(!L.castSpots || !L.castSpots.length) return 0;
+  if(s.enemies.some(e => e.reach)) return 0;
+  const m = s.enemies.find(e => e.type === 'manticore');
+  const spots = L.castSpots.map(p => ({x: p.x * W, y: p.y * H, label: p.label})).filter(p => !m || Math.hypot(p.x - m.x, p.y - m.y) > 300);
+  const sp = spots[Math.floor(Math.random() * spots.length)] || {x: L.castSpots[0].x * W, y: L.castSpots[0].y * H, label: L.castSpots[0].label};
+  const offs = [[0, 0], [-46, 18], [46, 18]];
+  let n = 0;
+  REACH_CAST.forEach((def, i) => {
+    let x = sp.x + offs[i][0], y = sp.y + offs[i][1];
+    for(let k = 0; k < 12 && !openGround(x, y, 16); k++){ const a = (k / 12) * Math.PI * 2; x = sp.x + Math.cos(a) * 60; y = sp.y + Math.sin(a) * 60; }
+    const e = makeNamedFoe(def, x, y);
+    e.side = 'gang'; e.faction = 'THE BLACKHOOKS'; e.jumpy = true; e.alert = 'suspicious'; e.reach = def.reach; e.job = def.reach === 'rusk' ? 'rusk' : 'guard';
+    e.bio = def.bio; e.story = def.story; e.showDoing = true; e.r = def.kind === 'minotaur' ? 14 : 11;
+    e.doing = def.reach === 'rusk' ? 'RUSK \u00B7 AT ' + sp.label.toUpperCase() : def.name.toUpperCase() + ' \u00B7 AT HIS POST';
+    s.enemies.push(e); n++;
+  });
+  s.reachAt = sp.label;
+  chronicle('event', 'Captain Rusk is in the town with his two Minotaurs, last seen at ' + sp.label + ', shouting.');
+  return n;
+}
+// Rusk's three states, read fresh every turn: frightened, angry, confident
+function ruskState(e){
+  const beast = manticoreFoe();
+  const dB = beast ? Math.hypot(beast.x - e.x, beast.y - e.y) : 1e9;
+  const guards = reachCast().filter(o => o.job === 'guard');
+  const near = guards.filter(o => Math.hypot(o.x - e.x, o.y - e.y) < 170).length;
+  if((beast && dB < 520 && segClearHigh(e.x, e.y, beast.x, beast.y)) || e.hp < e.maxHp * 0.5 || !guards.length) return 'frightened';
+  if((state.gangDead || 0) >= 2 && near < 2) return 'angry';
+  if(near >= 1) return 'confident';
+  return 'angry';
+}
+const RUSK_LINES = {
+  frightened: ['KEEP IT OFF ME', 'TO THE HOUSE. NOW.', 'BORR. BORR, WHERE ARE YOU'],
+  angry: ['GET AFTER IT, YOU DOGS', 'I DID NOT BUILD THIS TOWN TO FEED A CAT', 'SHOOT IT, NOT THE SKY'],
+  confident: ['HOLD HERE. HOLD.', 'IT BLEEDS LIKE ANYTHING ELSE', 'THIS IS RUSK\u2019S REACH. REMEMBER WHOSE.'],
+};
+function ruskDecide(e){
+  const arch = ARCHETYPES[e.type];
+  const g = () => buildMoveGraph(e);
+  const goTo = (pt, budget) => { const gg = g(); const t = clampTargetPoint(pt.x, pt.y, gg.rects, e.r); const path = findPath({x: e.x, y: e.y}, t, gg); return path && path.length ? truncatePath(path, budget || arch.moveRange) : null; };
+  const st = ruskState(e); e.ruskState = st;
+  const beast = manticoreFoe();
+  const crewSeen = memTarget(e);
+  const L = currentLevel();
+  const house = L.castSpots ? {x: L.castSpots[0].x * W, y: L.castSpots[0].y * H} : null;
+  // the shout: every few turns, to whoever is near, and the hunters near him take it as an order
+  e.shoutT = (e.shoutT || 0) - 1;
+  if(e.shoutT <= 0){
+    e.shoutT = 2 + Math.floor(Math.random() * 2);
+    const line = RUSK_LINES[st][Math.floor(Math.random() * RUSK_LINES[st].length)];
+    if(e.visible) addPopup(e.x, e.y - e.r - 30, '\u201C' + line + '\u201D', '#e0c070');
+    if(st !== 'frightened' && beast){
+      const known = state.enemies.some(o => o.alive && o.side === 'gang' && Math.hypot(o.x - beast.x, o.y - beast.y) < 700);
+      if(known) for(const o of state.enemies){ if(!o.alive || o.side !== 'gang' || o.reach || o.job === 'flee') continue; if(Math.hypot(o.x - e.x, o.y - e.y) < 450) o.rally = {x: beast.x, y: beast.y}; }
+    }
+  }
+  if(st === 'frightened'){
+    const from = (beast && Math.hypot(beast.x - e.x, beast.y - e.y) < 600) ? beast : (crewSeen || null);
+    e.doing = 'RUSK \u00B7 FRIGHTENED \u00B7 ' + (house && Math.hypot(house.x - e.x, house.y - e.y) > 80 ? 'MAKING FOR THE HOUSE' : 'IN THE HOUSE');
+    if(house && Math.hypot(house.x - e.x, house.y - e.y) > 80){ const p = goTo(house, arch.moveRange * 1.2); if(p) return {path: p, shots: 0, flee: true}; }
+    if(from){
+      const ang = Math.atan2(e.y - from.y, e.x - from.x);
+      for(const da of [0, 0.7, -0.7, 1.4, -1.4]){ const tx = e.x + Math.cos(ang + da) * 220, ty = e.y + Math.sin(ang + da) * 220; if(tx < 30 || ty < 30 || tx > W - 30 || ty > H - 30 || !openGround(tx, ty, e.r)) continue; const p = goTo({x: tx, y: ty}, arch.moveRange * 1.2); if(p) return {path: p, shots: 0, flee: true}; }
+    }
+    return {path: null, shots: 0, cower: true};
+  }
+  if(crewSeen){ e.doing = 'RUSK \u00B7 ' + st.toUpperCase() + ' \u00B7 ON THE CREW'; return null; }   // the ordinary fight, with his guards about him
+  if(st === 'angry' && beast){
+    // toward the trouble, but not into it: three hundred and fifty off, shouting
+    const d = Math.hypot(beast.x - e.x, beast.y - e.y);
+    e.doing = 'RUSK \u00B7 ANGRY \u00B7 DRIVING THEM AT IT';
+    if(d > 420){ const ang = Math.atan2(beast.y - e.y, beast.x - e.x); const p = goTo({x: beast.x - Math.cos(ang) * 350, y: beast.y - Math.sin(ang) * 350}, arch.moveRange * 0.8); if(p) return {path: p, shots: 0, patrol: true}; }
+    return {path: null, shots: 0, idle: true};
+  }
+  // confident: the rounds of a man restoring order, house to bar to yard
+  const spots = (L.castSpots || []).map(p => ({x: p.x * W, y: p.y * H, label: p.label}));
+  if(spots.length){
+    if(e.roundTo == null || Math.hypot(spots[e.roundTo].x - e.x, spots[e.roundTo].y - e.y) < 90) e.roundTo = ((e.roundTo == null ? 0 : e.roundTo) + 1) % spots.length;
+    const tgt = spots[e.roundTo];
+    e.doing = 'RUSK \u00B7 CONFIDENT \u00B7 TO ' + tgt.label.toUpperCase();
+    const p = goTo(tgt, arch.moveRange * 0.7); if(p) return {path: p, shots: 0, patrol: true};
+  }
+  e.doing = 'RUSK \u00B7 CONFIDENT \u00B7 HOLDING';
+  return {path: null, shots: 0, idle: true};
+}
+// the twins: a post beside Rusk, a brother above everything
+function guardDecide(e){
+  const arch = ARCHETYPES[e.type];
+  const g = () => buildMoveGraph(e);
+  const goTo = (pt, budget) => { const gg = g(); const t = clampTargetPoint(pt.x, pt.y, gg.rects, e.r); const path = findPath({x: e.x, y: e.y}, t, gg); return path && path.length ? truncatePath(path, budget || arch.moveRange) : null; };
+  const me = e.reach, brother = reachGuard(me === 'borr' ? 'gorr' : 'borr');
+  const boss = reachRusk();
+  const beast = manticoreFoe();
+  const crewSeen = memTarget(e);
+  const ct = crossTarget(e);
+  const nm = e.name.toUpperCase();
+  // the bond: a brother hurt is the only order that counts
+  if(brother && brother.hp < brother.maxHp * 0.4 && !brother.ko){
+    const d = Math.hypot(brother.x - e.x, brother.y - e.y);
+    e.doing = nm + ' \u00B7 TO HIS BROTHER';
+    if(d > 70){ const p = goTo(brother, arch.moveRange * 1.2); if(p) return {path: p, shots: 0, patrol: true}; }
+    const threat = ct || crewSeen;
+    if(threat && canShootFrom(e.x, e.y, e.r, threat.x, threat.y)) return {path: null, shots: 1, target: threat};
+    return {path: null, shots: 0, idle: true};
+  }
+  if(e.vendetta && e.vendetta.alive && !e.vendetta.ko && !e.vendetta.downed){
+    const v = e.vendetta; const d = Math.hypot(v.x - e.x, v.y - e.y);
+    e.doing = nm + ' \u00B7 AFTER ' + String(v.name || 'THE ONE WHO DID IT').toUpperCase();
+    if(d <= e.r + v.r + 16) return {path: null, shots: 0, melee: true, target: v};
+    if(v.stats) return null;   // the ordinary fight, with nothing held back
+    if(d < 360 && canShootFrom(e.x, e.y, e.r, v.x, v.y)) return {path: null, shots: 1, target: v};
+    const p = goTo(v, arch.moveRange); if(p) return {path: p, shots: 0, melee: true, target: v};
+  }
+  if(!boss){
+    // the contract is over
+    if(me === 'borr'){ e.doing = 'BORR \u00B7 CONTRACT ENDED \u00B7 LEAVING'; e.job = 'flee'; return gangDecide(e); }
+    e.doing = 'GORR \u00B7 NOBODY LEFT TO GUARD'; if(crewSeen) return null; if(ct && Math.hypot(ct.x - e.x, ct.y - e.y) < 360 && canShootFrom(e.x, e.y, e.r, ct.x, ct.y)) return {path: null, shots: 1, target: ct}; return {path: null, shots: 0, idle: true};
+  }
+  const dBoss = Math.hypot(boss.x - e.x, boss.y - e.y);
+  const dBeast = beast ? Math.hypot(beast.x - e.x, beast.y - e.y) : 1e9;
+  const shaken = (state.gangDead || 0) >= 3;
+  if(me === 'gorr' && !shaken && beast && dBeast < 380 && segClearHigh(e.x, e.y, beast.x, beast.y)){
+    e.doing = 'GORR \u00B7 AT THE ANIMAL';
+    if(dBeast <= e.r + beast.r + 16) return {path: null, shots: 0, melee: true, target: beast};
+    if(dBeast < 300 && canShootFrom(e.x, e.y, e.r, beast.x, beast.y)) return {path: null, shots: 1, target: beast};
+    const ang = Math.atan2(e.y - beast.y, e.x - beast.x);
+    const p = goTo({x: beast.x + Math.cos(ang) * 140, y: beast.y + Math.sin(ang) * 140}, arch.moveRange); if(p) return {path: p, shots: 1, target: beast};
+  }
+  if(crewSeen && dBoss < 260){ e.doing = nm + ' \u00B7 ON THE CREW'; return null; }
+  // the post: between the captain and the nearest threat, or just beside him
+  const threat = (beast && dBeast < 600) ? beast : (crewSeen || null);
+  const side = me === 'borr' ? 1 : -1;
+  let px, py;
+  if(threat){ const ang = Math.atan2(threat.y - boss.y, threat.x - boss.x); px = boss.x + Math.cos(ang) * 70 + Math.cos(ang + Math.PI / 2) * 30 * side; py = boss.y + Math.sin(ang) * 70 + Math.sin(ang + Math.PI / 2) * 30 * side; }
+  else { px = boss.x + 60 * side; py = boss.y + 24; }
+  const far = Math.hypot(px - e.x, py - e.y) > 40;
+  e.doing = nm + ' \u00B7 ' + (threat === beast ? 'BETWEEN RUSK AND THE ANIMAL' : 'AT HIS POST');
+  if(threat && threat === beast && dBeast < 340 && canShootFrom(e.x, e.y, e.r, beast.x, beast.y) && !far) return {path: null, shots: 1, target: beast};
+  if(far){ const p = goTo({x: px, y: py}, arch.moveRange * 1.3); if(p) return {path: p, shots: (threat && threat === beast && dBeast < 340) ? 1 : 0, target: threat === beast ? beast : null, patrol: !threat}; }
+  if(threat && threat === beast && dBeast < 340 && canShootFrom(e.x, e.y, e.r, beast.x, beast.y)) return {path: null, shots: 1, target: beast};
+  return {path: null, shots: 0, idle: true};
+}
 const DEN_PRICE = 150;
 function denDoorWalls(){ return (state.walls || []).filter(w => w.den === 'whyme'); }
 function denOpen(how){
@@ -12059,12 +12227,10 @@ const REACH_LEVEL = {
   // the roads in: Blackhooks who were out on the salvage runs come back to the noise
   spawners: [{x: 0.30, y: 0.05, label: 'the north road'}, {x: 0.045, y: 0.50, label: 'the west gate'}, {x: 0.60, y: 0.95, label: 'the south lane'}],
   reinforce: {from: 3, every: 4, cap: 10, size: [2, 3]},
-  // (28 Nov) the dressing: a proud sign at the gate, an older marker nobody took down, the wreck's own name
-  labels: [
-    {x: 0.045, y: 0.455, text: 'RUSK\u2019S REACH', sub: 'EST. CAPT. RUSK', size: 26, color: 'rgba(224,163,62,.9)'},
-    {x: 0.045, y: 0.545, text: 'DEADWEIGHT', sub: 'SALVAGE 4 \u00B7 KEEP CLEAR', size: 14, color: 'rgba(160,150,130,.5)', old: true},
-    {x: 0.905, y: 0.34, text: 'THE KESTREL', sub: 'WILDLIFE TRANSPORT \u00B7 HOLED', size: 14, color: 'rgba(159,224,216,.6)'},
-  ],
+  // (30 Nov) the ground signs came down: words floating on the street made no sense. A sign wants a signpost; later.
+  labels: [],
+  // (30 Nov) the cast: Rusk and the twins start together, in one of three places, never where the animal starts
+  castSpots: [{x: 0.765, y: 0.79, label: 'his house'}, {x: 0.185, y: 0.18, label: 'the Hook and Eye'}, {x: 0.75, y: 0.21, label: 'the salvage workshop'}],
   scatter: {
     // where she might be when you arrive: streets, yards, and inside the buildings she has already been through
     starts: [
@@ -13760,6 +13926,8 @@ function charterDepart(withHim){
   if(charterJob() === 'manticore'){
     // (28 Nov) no hull on this map: the crew and the crated animal are the cargo, nothing else comes up the ramp
     ship.charter.blood = !!state.quarryDead; ship.charter.hpFrac = state.pkg ? (state.pkg.hpFrac == null ? 1 : state.pkg.hpFrac) : 0;
+    ship.reach = {day: ship.day || 0, ruskDead: !reachRusk(), borrDead: !reachGuard('borr'), gorrDead: !reachGuard('gorr'), gangDead: state.gangDead || 0, dye: !!(reachRusk() && reachRusk().dyeShown)};   // (30 Nov) what the town will remember
+    chronicle('event', 'Left behind in Rusk\u2019s Reach: ' + (ship.reach.ruskDead ? 'Captain Rusk dead' : 'Captain Rusk alive' + (ship.reach.dye ? ', and russet at the roots' : '')) + '; Borr ' + (ship.reach.borrDead ? 'dead' : 'alive') + '; Gorr ' + (ship.reach.gorrDead ? 'dead' : 'alive') + '; ' + ship.reach.gangDead + ' Blackhooks dead in the streets.');
     const cargo = {enemies: [], civs: [], props: [], squad: {}};
     if(withHim && state.pkg){ const mc = beastMake('manticore', 0.5, 0.42, 'The Manticore'); mc.beast.state = 'down'; mc.darted = true; mc.under = true; mc.hpFrac = ship.charter.hpFrac; cargo.civs.push(mc); }
     ship.charter.cargo = cargo;
@@ -15686,11 +15854,12 @@ function drawBeastDoing(){
   drawLevelLabels();
   drawContactTells();
   quarryHudSync();
+  const placed = [];
   for(const e of (state.enemies || [])){
-    if(!e.alive || e.type !== 'manticore') continue;
+    if(!e.alive || !(e.type === 'manticore' || e.showDoing)) continue;
     if(e.visible) e.seenAt = {x: e.x, y: e.y, turn: state.turn || 0};
     if(!e.visible){   // the last place the crew saw it: a faint ring and the turn
-      if(!e.seenAt) continue;
+      if(!e.seenAt || e.type !== 'manticore') continue;
       ctx.save();
       const z = Math.max(0.5, Math.min(2, cam.zoom || 1)), fs = 12 / z;
       ctx.strokeStyle = 'rgba(240,168,96,.35)'; ctx.lineWidth = 1.5 / z; ctx.setLineDash([6 / z, 6 / z]);
@@ -15722,10 +15891,15 @@ function drawBeastDoing(){
     ctx.save();
     const z = Math.max(0.5, Math.min(2, cam.zoom || 1)), fs = 15 / z, pad = 9 / z;   // the same size on screen whatever the zoom (Ben, 15 Nov: bigger)
     ctx.font = "800 " + fs.toFixed(1) + "px 'Space Grotesk',sans-serif"; ctx.textAlign = 'center';
-    const txt = e.doing + (e.needs ? '  \u00B7  HUNGER ' + Math.round(e.needs.hunger) + '  \u00B7  TIRED ' + Math.round(e.needs.fatigue) : '');
+    const txt = e.doing + (e.needs && e.type === 'manticore' ? '  \u00B7  HUNGER ' + Math.round(e.needs.hunger) + '  \u00B7  TIRED ' + Math.round(e.needs.fatigue) : '');
     const wTxt = ctx.measureText(txt).width + pad * 2;
-    ctx.fillStyle = 'rgba(10,8,6,.8)'; ctx.fillRect(e.x - wTxt / 2, e.y - e.r - 20 / z - fs * 1.6, wTxt, fs * 1.6);
-    ctx.fillStyle = '#f0a860'; ctx.fillText(txt, e.x, e.y - e.r - 20 / z - fs * 0.45);
+    // (30 Nov) labels that would sit on top of each other stack upward instead
+    let lift = 0; const ly0 = e.y - e.r - 20 / z - fs * 1.6;
+    for(const pl of placed){ if(Math.abs(pl.x - e.x) < (pl.w + wTxt) / 2 && Math.abs(pl.y - (ly0 - lift)) < fs * 2.6) lift += fs * 1.8; }
+    placed.push({x: e.x, y: ly0 - lift, w: wTxt});
+    ctx.fillStyle = 'rgba(10,8,6,.8)'; ctx.fillRect(e.x - wTxt / 2, ly0 - lift, wTxt, fs * 1.6);
+    ctx.fillStyle = e.type === 'manticore' ? '#f0a860' : '#e0c070'; ctx.fillText(txt, e.x, ly0 - lift + fs * 1.15);
+    if(e.type !== 'manticore'){ ctx.restore(); continue; }
     // the second line: sedation, the number the contract is about
     const darts = (e.sedTurn === (state.turn || 0)) ? (e.sedHits || 0) : 0;
     const sedTxt = 'SED ' + Math.round(e.sed || 0) + ' / ' + Math.round(sedCap(e)) + '  \u00B7  DARTS ' + darts + '/' + MANTICORE.dartsPerTurn;
@@ -16619,7 +16793,7 @@ function castPlacements(){
 // weight for the draw; req {dayMin, lawMin, lawMax, rep:[{fac,min,max}]}; excludes; cast that must be alive;
 // pinned() = already in play across visits; done() = spent for this run. The draw is the ONLY dice here,
 // and it is seeded: the same visit always rolls the same situations.
-const BUILD = '28 Nov \u00B7 THE MANTICORE RUN, STAGE THREE';   // stamped in the landing log so a stale file is caught in one glance
+const BUILD = '30 Nov \u00B7 THE MANTICORE RUN, STAGE FOUR';   // stamped in the landing log so a stale file is caught in one glance
 const SITUATIONS = {
   wrongaddress: {name: 'Wrong Address', kind: 'ambient', weight: 2, cast: ['Erina Jones']},
   crate: {
@@ -20659,6 +20833,15 @@ function colonyAlarm(originX, originY){
 }
 function kill(e, b){
   if(e.type === 'queen' && e.alive) colonyAlarm(e.x, e.y);
+  if(e.alive && e.side === 'gang'){   // (30 Nov) the town counts its dead; a brother remembers who
+    state.gangDead = (state.gangDead || 0) + 1;
+    e.killedBy = b && b.owner ? b.owner : (b && b.team === 'enemy' ? manticoreFoe() : null);
+    if(e.reach === 'borr' || e.reach === 'gorr'){
+      const other = reachGuard(e.reach === 'borr' ? 'gorr' : 'borr');
+      if(other){ other.vendetta = e.killedBy && e.killedBy.alive ? e.killedBy : null; other.stress = 0; other.morale = 'steady'; if(other.visible) addPopup(other.x, other.y - other.r - 30, '\u201C' + e.name.toUpperCase() + '!\u201D', '#e0483e'); chronicle('combat', e.name + ' went down. ' + other.name + ' saw it' + (other.vendetta ? ', and saw who did it.' : '.')); }
+    }
+    if(e.reach === 'rusk'){ chronicle('combat', 'Captain Rusk is dead in his own town. The Blackhooks have no captain, and the two Minotaurs have no contract.'); for(const o of state.enemies) if(o.alive && o.reach && o.job === 'guard' && !o.vendetta && o.reach === 'borr'){ o.job = 'flee'; } }
+  }
   if(state.portDock && e.alive && e.type === 'constable' && e.name &&
      b && b.team === 'player' && b.owner && b.owner.name){
     e.killedBy = b.owner.name;   // the monitor flatlines; the cam keeps the shooter's face
@@ -21298,6 +21481,8 @@ function enemyDecide(e){
   if(e.type === 'qilin') return qilinDecide(e);
   if(e.type === 'tatzelwurm') return wurmDecide(e);
   if(e.type === 'manticore') return manticoreDecide(e);
+  if(e.reach === 'rusk' && e.morale !== 'broken'){ const rd = ruskDecide(e); if(rd) return rd; }
+  if(e.job === 'guard' && e.reach && e.morale !== 'broken'){ const gd2 = guardDecide(e); if(gd2) return gd2; }
   if(e.side === 'gang' && e.morale !== 'broken'){ const gd = gangDecide(e); if(gd) return gd; }
   if(e.hunter && e.morale !== 'broken'){ const hd = hunterDecide(e); if(hd) return hd; }   // the Qilin before the crew, always
   // broken: hits the floor, wishing for it all to be over
