@@ -1831,6 +1831,7 @@ function addSed(u, amt, author){
     if(u.sedTurn !== (state.turn || 0)){ u.sedTurn = state.turn || 0; u.sedHits = 0; }
     u.sedHits = (u.sedHits || 0) + 1;
     if(u.sedHits > MANTICORE.dartsPerTurn){ addPopup(u.x, u.y - u.r - 14, 'IT SHRUGS IT OFF \u00B7 2 A TURN', '#6fd6ff'); return; }
+    if(author && author.stats && u.type === 'manticore') author.dartedQuarry = true;
     if(u.sedHits === MANTICORE.dartsPerTurn && u.type === 'manticore' && author && author.stats && !u.setting && manticoreCanFlinch(u)) manticoreFlinch(u, 'TWO DARTS');   // (Ben, 25 Nov; 26 Nov: the crew's darts, not with her feet set, not every turn)
   }
   explainState('sedated');
@@ -11075,6 +11076,7 @@ function charDown(c){
   c.stress = 0; c.morale = 'steady';
   c.moving = false; c.run = null;
   c.watch = null; c.braced = false;
+  if(currentLevel() === REACH_LEVEL) c.downedAtReach = true;   // (4 Dec) the record
   if(state.squad[state.sel] === c){   // (Ben, 15 Nov) the selection moves to someone standing
     const j = state.squad.findIndex(w => w !== c && w.alive && !w.downed);
     if(j >= 0){ state.sel = j; state.movePreview = null; state.moveGraph = null; if(state.mode === 'shoot') state.mode = 'move'; syncWeaponButtons(); }
@@ -11580,6 +11582,61 @@ function cageHarm(cv, owner, fatal){
 }
 function erinaGone(){ const w = ship.erinaWrath; return !!(w && (w.state === 'fight' || w.state === 'done')); }
 // back on the Cross with blood on the cage floor: the shop door opens and the two of them come out in plate
+// (Ben, 4 Dec) the brother arrives: through the plaza door onto the Cross, with two hired hands, and goes straight for the one who did it
+function brotherArrive(){
+  const v = ship.reach && ship.reach.vendetta; if(!v || v.state !== 'coming') return false;
+  const lead = state.squad.find(c => c.alive && c.name === v.killer) || pc() || state.squad.find(c => c.alive); if(!lead) return false;
+  const door = (state.doors || []).find(d => d.to === 'lanes') || {x: W * 0.5, y: H * 0.1};
+  const dx = door.x, dy = door.y + 40;
+  const twin = REACH_CAST.find(d => d.name === v.who);
+  const defs = [
+    Object.assign({}, twin, {title: 'with a dead brother', stats: Object.assign({}, twin.stats, {bravery: 30, fearless: 1}),
+      bio: twin.bio + ' ' + v.dead + ' is dead, and he knows whose round it was. He paid for the passage here in Blackhook salvage.',
+      story: 'He has come for ' + v.killer + '. Everyone else on the floor is in the way.'}),
+    {name: 'Dace Hollin', race: 'HUMAN', sex: 'MALE', cls: 'gunhand', title: 'hired for the day', color: '#b8503e', loadout: {primary: 'stdautogun'}, stats: {health: 18, bravery: 12, fearless: 0, move: 130, vision: 360},
+      bio: 'A dock hand with a gun and a day\u2019s pay from a Minotaur. He does not know what this is about and would not care if he did.'},
+    {name: 'Sorrel Vane', race: 'AMAROK', sex: 'FEMALE', cls: 'wrecker', title: 'hired for the day', color: '#c96b3e', loadout: {primary: 'sawnoff'}, stats: {health: 22, bravery: 14, fearless: 0, move: 140, vision: 300},
+      bio: 'Salvage muscle between hulls. The Minotaur paid well and asked for people who would not ask.'},
+  ];
+  const foes = [];
+  defs.forEach((d, i) => {
+    const e = makeNamedFoe(d, dx + (i - 1) * 40, dy + (i ? 26 : 0));
+    e.alert = 'alerted'; e.lastKnown = {x: lead.x, y: lead.y}; e.faction = 'BLOOD FOR BLOOD'; e.bio = d.bio; e.story = d.story || ''; e.brotherblood = true;
+    if(i === 0){ e.vendetta = lead; e.reach = twin.reach; e.r = 14; e.showDoing = true; e.doing = v.who.toUpperCase() + ' \u00B7 FOR ' + v.dead.toUpperCase(); e.loot = [{kind: 'credits', value: 220}, {kind: 'weapon', key: twin.loadout.primary, own: twin.name}]; }
+    else e.loot = [{kind: 'credits', value: 40}];
+    foes.push(e);
+  });
+  for(const e of foes) state.enemies.push(e);
+  v.state = 'fight';
+  state.portFight = true;
+  if(!state.deckCombat) enterDeckCombat();
+  showBannerLater('BLOOD FOR BLOOD', v.who.toUpperCase() + ' HAS COME FOR ' + v.killer.toUpperCase(), false, 5000);
+  chronicle('combat', 'The plaza door opened and ' + v.who + ' came through it with two hired hands, looking for ' + v.killer + ' by name. Nobody on the Cross got in his way.');
+  startEnemyTurn();
+  shipSave();
+  return true;
+}
+function brotherTick(){
+  const v = ship.reach && ship.reach.vendetta; if(!v) return;
+  if(v.state === 'coming' && situationLive('brotherblood') && ship.district === 'cross' && state.portDock && !state.deckCombat && !currentLevel().cage && !state.over && !busy()){
+    if(!v.at) v.at = performance.now() + 2200;
+    else if(performance.now() >= v.at){ v.at = null; brotherArrive(); }
+    return;
+  }
+  if(v.state === 'fight'){
+    const theirs = (state.enemies || []).filter(e => e.brotherblood);
+    const him = theirs.find(e => e.reach);
+    if(him && !him.alive){
+      v.state = 'done';
+      chronicle('combat', v.who + ' died on the Cross, a long way from his brother. The hired hands ' + (theirs.filter(e => !e.reach && e.alive).length ? 'stopped shooting the moment he fell' : 'went with him') + '. The Blackhooks are a closed book now.');
+      for(const e of theirs) if(!e.reach && e.alive){ e.morale = 'broken'; e.fleeing = true; }
+      shipSave();
+    }else if(!theirs.length || !state.deckCombat){
+      v.state = him && him.alive ? 'coming' : 'done'; v.at = null;   // the crew left the floor: he will find them again
+      shipSave();
+    }
+  }
+}
 function erinaWrathArrive(){
   const w = ship.erinaWrath; if(!w || w.state !== 'seen' || !w.dead.length) return false;
   const lead = pc() || state.squad.find(c => c.alive); if(!lead) return false;
@@ -11967,6 +12024,41 @@ function drawBloodTrail(){
   ctx.save();
   for(const p of pts){ ctx.fillStyle = 'rgba(120,20,18,.55)'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); }
   ctx.restore();
+}
+// (Ben, 4 Dec) the aftermath, part one. News from Orven: dated notes queued when the Gannet lifts, posted to the chronicle when their
+// day comes, and repeated by Hesper (who hears everything that lands in Bay 3) the next time the crew talk to her.
+function newsQueue(due, text, hesper){ ship.news = ship.news || []; ship.news.push({due, text, hesper: hesper || null, posted: false, said: false}); }
+function newsTick(){
+  if(!ship.news || !ship.news.length) return 0;
+  let n = 0; const day = ship.day || 0;
+  for(const nw of ship.news){ if(!nw.posted && day >= nw.due){ nw.posted = true; chronicle('news', nw.text); n++; } }
+  return n;
+}
+function newsForHesper(){ const day = ship.day || 0; return (ship.news || []).find(nw => nw.posted && nw.hesper && !nw.said && day >= nw.due) || null; }
+// what Rusk's Reach becomes, by who was left standing in it
+function reachNewsQueue(){
+  const r = ship.reach, ch = ship.charter; if(!r) return;
+  const d0 = ship.day || 0;
+  const taken = !!(ch && ch.rescued), dead = !!(ch && ch.blood);
+  if(!r.ruskDead){
+    if(taken) newsQueue(d0 + 4, 'News off a salvage hull from Orven: Captain Rusk of the Blackhooks is telling the Reach that the Manticore was driven off by his own hand and his own people, and that the offworlders only carried it. The town keeps his name.' + (r.dye ? ' A tug hand on the same hull says the captain\u2019s fur is russet at the roots, and everybody in the Reach has seen it now.' : ''),
+      '\u201CRusk is telling Orven he saw the cat off himself.' + (r.dye ? ' And that his hair is his own, which it is not.' : '') + ' Your name does not come into it. I would keep it that way.\u201D');
+    else if(dead) newsQueue(d0 + 4, 'News off a salvage hull from Orven: Captain Rusk has the Manticore\u2019s head over the door of the Hook and Eye, and the Blackhooks are telling anyone who lands that they are the gang that killed a Manticore. They are more dangerous for believing it.',
+      '\u201CThe head is over the bar door, I hear. Rusk is a bigger man for it, and a worse one. Erina knows whose darts were not in it.\u201D');
+    else newsQueue(d0 + 4, 'News off a salvage hull from Orven: the Manticore is still loose in Rusk\u2019s Reach and the Blackhooks have stopped going out after dark. Rusk has not been seen outside his house in three days.',
+      '\u201CStill loose. The Reach has gone quiet, the way a town does when something is eating it. Erina has not closed the line.\u201D');
+  }else{
+    if(!r.borrDead) newsQueue(d0 + 5, 'News off a salvage hull from Orven: with Rusk dead, the Minotaur Borr has the yard. He runs it quietly, the hooks stay on the gate, and the old marker is back up: the place calls itself Deadweight again.',
+      '\u201CDeadweight again. The Minotaur runs it like a yard, not a kingdom. I would rather land there now than before, which is not something I say about many places you have been.\u201D');
+    else if(!r.gorrDead) newsQueue(d0 + 6, 'News off a salvage hull from Orven: the Blackhooks came apart within the week of Rusk\u2019s death. The surviving Minotaur, Gorr, left on the first hull out. The yard has gone to whoever was nearest with a crane.',
+      '\u201CThe Blackhooks are finished. The young Minotaur took a berth out; nobody knows where. Watch for him.\u201D');
+    else newsQueue(d0 + 7, 'News off a salvage hull from Orven: Rusk\u2019s Reach is empty. The captain and both his Minotaurs died the day the crew were there, and the rest of the Blackhooks walked away from a town with that much blood in it. The cranes stand. Nothing moves under them.',
+      '\u201CA ghost town, the Reach. Some of that is yours. I am not judging; I am telling you the price of a landing there has gone to nothing.\u201D');
+  }
+  if(r.gangDead >= 10) newsQueue(d0 + 9, 'News from Orven: the roads into Rusk\u2019s Reach have been quiet for a month. There are not enough Blackhooks left to work the salvage runs, and the ones who are left do not go far from the yard.', null);
+  // the brother: a dead twin by the crew's hand, a living one with nowhere to put it
+  if(r.vendetta) newsQueue(d0 + 3, 'News from Orven: the Minotaur ' + r.vendetta.who + ' has left Rusk\u2019s Reach on a salvage hull, asking after a ship called the Orrix and an operator called ' + r.vendetta.killer + '. He paid for the passage in Blackhook salvage and did not haggle.',
+      '\u201CThere is a Minotaur asking after your ship by name on three docks I know of. ' + r.vendetta.who + '. He is not asking politely. If you want my advice, be somewhere else, and if you cannot be, be ready.\u201D');
 }
 function reachCast(){ return (state.enemies || []).filter(e => e.alive && e.reach); }
 function reachRusk(){ return (state.enemies || []).find(e => e.alive && e.reach === 'rusk') || null; }
@@ -13070,7 +13162,8 @@ function manticoreSettle(){
   const due = whole ? (ch.due || 1500) : 1000;
   ship.credits += due;
   state.civs = (state.civs || []).filter(cv => !(cv.beast && cv.beast.kind === 'manticore'));
-  ship.manticoreHome = true; ship.manticoreHurt = !whole;
+  ship.manticoreHome = true; ship.manticoreHurt = !whole; ship.manticoreHomeDay = ship.day || 0;
+  if(!whole) ship.manticoreOwed = {amount: (ch.due || 1500) - due, due: (ship.day || 0) + 6, paid: false};
   ch.state = 'done';
   missionEnd('manticore', 'done');
   charterReadoutShow();
@@ -14043,6 +14136,14 @@ function charterDepart(withHim){
     // (28 Nov) no hull on this map: the crew and the crated animal are the cargo, nothing else comes up the ramp
     ship.charter.blood = !!state.quarryDead; ship.charter.hpFrac = state.pkg ? (state.pkg.hpFrac == null ? 1 : state.pkg.hpFrac) : 0;
     ship.reach = {day: ship.day || 0, ruskDead: !reachRusk(), borrDead: !reachGuard('borr'), gorrDead: !reachGuard('gorr'), gangDead: state.gangDead || 0, dye: !!(reachRusk() && reachRusk().dyeShown), start: state.reachStart ? state.reachStart.label : null};   // (30 Nov) what the town will remember
+    {   // (4 Dec) a twin killed by the crew, the other alive: he will come
+      const deadTwin = ['borr', 'gorr'].find(k => !reachGuard(k) && state.enemies.some(e => e.reach === k && !e.alive && e.killedBy && e.killedBy.stats));
+      const liveTwin = ['borr', 'gorr'].find(k => reachGuard(k));
+      if(deadTwin && liveTwin){ const d = state.enemies.find(e => e.reach === deadTwin); ship.reach.vendetta = {who: liveTwin === 'borr' ? 'Borr' : 'Gorr', dead: deadTwin === 'borr' ? 'Borr' : 'Gorr', killer: d.killedBy.name, state: 'coming'}; }
+    }
+    reachNewsQueue();
+    // the crew's own record
+    for(const c of state.squad){ if(!c.alive) continue; if(state.pkg && state.pkg.carried === c && withHim) lifeNote(c.name, 'carried the Manticore to the pickup in Rusk\u2019s Reach'); if(c.dartedQuarry) lifeNote(c.name, 'put the darts in the Manticore'); if(c.bowled) lifeNote(c.name, 'was bowled over by a charging Manticore and got up'); if(c.downedAtReach) lifeNote(c.name, 'went down in the streets of Rusk\u2019s Reach'); }
     chronicle('event', 'Left behind in Rusk\u2019s Reach: ' + (ship.reach.ruskDead ? 'Captain Rusk dead' : 'Captain Rusk alive' + (ship.reach.dye ? ', and russet at the roots' : '')) + '; Borr ' + (ship.reach.borrDead ? 'dead' : 'alive') + '; Gorr ' + (ship.reach.gorrDead ? 'dead' : 'alive') + '; ' + ship.reach.gangDead + ' Blackhooks dead in the streets.');
     const cargo = {enemies: [], civs: [], props: [], squad: {}};
     if(withHim && state.pkg){ const mc = beastMake('manticore', 0.5, 0.42, 'The Manticore'); mc.beast.state = 'down'; mc.darted = true; mc.under = true; mc.hpFrac = ship.charter.hpFrac; cargo.civs.push(mc); }
@@ -15645,6 +15746,7 @@ const CUBES = {
   kestrel_manifest: {
     title: 'The Kestrel, cargo manifest',
     mission: 'manticore',
+    onRead: () => { if(!ship.manifestRead){ ship.manifestRead = true; chronicle('event', 'The Kestrel\u2019s manifest named two more animals: a barghest loose on Orven and a pair of cockatrices in Blackhook hands. Erina will want to know.'); } },
     text: () => 'KESTREL, independent registry, wildlife transport. Master: V. Oduya. Cargo, live, for delivery to no port the manifest names:\n\n' +
       'HOLD 1: Manticore, female, adult, 410 kg. Sedation: two darts per watch, no more; tolerance noted, the third does nothing. Feeds every three days; do not feed on the day of handling. Breaks doors.\n' +
       'HOLD 2: Barghest, male, juvenile. Cage breached on impact; animal not recovered.\n' +
@@ -15687,6 +15789,7 @@ function cubeOpen(it){
   const m = cb.mission && MISSIONS[cb.mission];
   const fresh = !!(m && !(ship.missions && ship.missions[cb.mission]));
   const body = cubeText(it) + (fresh ? '\n\nWAYPOINT ADDED' : '');
+  if(cb.onRead) cb.onRead();   // (4 Dec) a cube can mean something the moment it is read
   const shown = showEventModal(cb.title.toUpperCase(), body, [{label: 'CLOSE', cb: () => { if(fresh) missionStart(cb.mission, {target: it.to || null}); }}]);
   if(shown === false && fresh) missionStart(cb.mission, {target: it.to || null});   // headless: the letter is read the moment it is opened
   return true;
@@ -16909,7 +17012,7 @@ function castPlacements(){
 // weight for the draw; req {dayMin, lawMin, lawMax, rep:[{fac,min,max}]}; excludes; cast that must be alive;
 // pinned() = already in play across visits; done() = spent for this run. The draw is the ONLY dice here,
 // and it is seeded: the same visit always rolls the same situations.
-const BUILD = '4 Dec \u00B7 THE MANTICORE RUN, STAGE FIVE';   // stamped in the landing log so a stale file is caught in one glance
+const BUILD = '4 Dec \u00B7 THE MANTICORE RUN, STAGE SIX';   // stamped in the landing log so a stale file is caught in one glance
 const SITUATIONS = {
   wrongaddress: {name: 'Wrong Address', kind: 'ambient', weight: 2, cast: ['Erina Jones']},
   crate: {
@@ -16938,9 +17041,16 @@ const SITUATIONS = {
   olddebt: {name: 'An Old Debt', kind: 'ambient', weight: 2, cast: ['Tarn'],
     pinned(){ return !!(ship.oldDebt && ship.oldDebt.state !== 'done'); },
     done(){ return !!(ship.oldDebt && ship.oldDebt.state === 'done'); }},
+  // (Ben, 4 Dec) a Minotaur with a dead brother and the crew's name: he comes for them on the Cross, with hired hands, when the deck says so
+  brotherblood: {name: 'Blood for Blood', kind: 'ambient', weight: 4,
+    open(){ const v = ship.reach && ship.reach.vendetta; return !!(v && v.state === 'coming' && (ship.day || 0) >= (ship.reach.day || 0) + 4); },
+    pinned(){ const v = ship.reach && ship.reach.vendetta; return !!(v && v.state === 'fight'); },
+    done(){ const v = ship.reach && ship.reach.vendetta; return !!(v && v.state === 'done'); }},
 };
 function situationsTick(){
   if(currentLevel().cage) return;   // nothing is dealt inside a cage
+  newsTick();
+  brotherTick();
   for(const k of Object.keys(SITUATIONS)){
     const s9 = SITUATIONS[k];
     if(s9.tick) s9.tick();
@@ -16961,6 +17071,7 @@ function situationOpen(id, picks){
   const b = bz();
   const req = s.req || {};
   if(s.done && s.done()) return false;
+  if(s.open && !s.open()) return false;   // (4 Dec) a situation may have its own gate
   const dead = (b && b.deadCast) || [];
   if((s.cast || []).some(n => dead.includes(n))) return false;
   if(req.dayMin != null && (ship.day || 0) < req.dayMin) return false;
@@ -17600,6 +17711,10 @@ const ANIMALS = [
     blurb: 'Deer-shaped, antlered, and not to be caught: tamed, with her feed, three mouthfuls, while a hunting party works the same glades with nets. A passage on the Gannet, there and back.'},
   {id: 'manticore', name: 'Manticore', stars: 5, pay: 1500, where: 'Orven, Rusk\u2019s Reach', cage: 'crag',
     blurb: 'A lioness the size of a cart with a tail that throws spines. She came down with a smuggler\u2019s transport the Blackhooks shot out of the sky over their own town, and she has been eating them since. Darts, two a turn; she is to come home breathing. A passage on the Gannet, there and back.'},
+  {id: 'barghest', name: 'Barghest', stars: 3, pay: 700, get where(){ return ship.manifestRead ? 'Orven, loose near Rusk\u2019s Reach' : 'No lead yet'; }, cage: null, get lead(){ return !!ship.manifestRead; },
+    blurb: 'A juvenile male, by the Kestrel\u2019s manifest: cage breached on impact, animal not recovered. If he is alive he is in the scrub outside the Reach, and growing.'},
+  {id: 'cockatrice', name: 'Cockatrice, a pair', stars: 2, pay: 500, get where(){ return ship.manifestRead ? 'Orven, a Blackhook lock-up' : 'No lead yet'; }, cage: null, get lead(){ return !!ship.manifestRead; },
+    blurb: 'A breeding pair, by the manifest: cage intact, removed by the salvage crew, destination unknown. The Blackhooks will have them in a lock-up, or will have sold them to somebody who does.'},
   {id: 'peryton', name: 'Peryton', stars: 3, pay: 600, where: 'No lead yet', cage: null, lead: false,
     blurb: 'A winged stag that casts the shadow of a man. She heard of one in the Garn uplands and has heard nothing since.'},
   {id: 'lindworm', name: 'Lindworm', stars: 5, pay: 1500, where: 'No lead yet', cage: null, lead: false,
@@ -17612,6 +17727,7 @@ function stars(n){ return '\u2605'.repeat(n) + '\u2606'.repeat(5 - n); }
 function animalStatus(a){
   if(a.id === 'miraj') return 'IN THE CAGE';
   if(a.lead === false) return 'NO LEAD YET';
+  if(a.id === 'barghest' || a.id === 'cockatrice') return 'A LEAD';   // (4 Dec) the manifest named them; no hull for them yet
   if(a.id === 'hound'){
     const j = ship.erinaJob;
     if(!j) return 'OPEN';
@@ -20313,6 +20429,16 @@ function portTalk(cv){
         ? '\u201CNot you. Not for money, not for anything.\u201D She does not come round the counter. \u201CI saw what you are. Get off my floor.\u201D'
         : '\u201CNo.\u201D The word sits there. \u201CI do not deal with your kind of trouble, and I have stopped pretending I might.\u201D', close);
     }
+    // (4 Dec) the rest of the money, once she can stand; and the settled animal, once
+    if(ship.manticoreOwed && !ship.manticoreOwed.paid && (ship.day || 0) >= ship.manticoreOwed.due){
+      const o = ship.manticoreOwed;
+      return showEventModal('ERINA JONES', '\u201CShe stood this morning. Walked the length of the crag and lay down in the shade like she had decided to.\u201D She counts it out before anyone asks. \u201CThe rest. I said.\u201D',
+        [{label: 'TAKE IT \u00B7 ' + o.amount + ' CR', cb: () => { o.paid = true; ship.credits += o.amount; ship.manticoreHurt = false; chronicle('trade', 'Erina paid the rest for the Manticore, ' + o.amount + ' CR, the day the animal stood up. She did not need reminding.'); shipCreditsRefresh && shipCreditsRefresh(); shipSave(); }}].concat(close), {sub: 'THE MANTICORE \u00B7 ON HER FEET'});
+    }
+    if(ship.manticoreHome && !ship.manticoreSettledSaid && (ship.day || 0) >= (ship.manticoreHomeDay || 0) + 7 && !(ship.manticoreOwed && !ship.manticoreOwed.paid)){
+      ship.manticoreSettledSaid = true; shipSave();
+      return showEventModal('ERINA JONES', '\u201CShe watched the door for a week. Every time it opened. She has stopped.\u201D She does not say thank you; she never does. \u201CJuni calls her Orven. I have not stopped her.\u201D', close, {sub: 'THE MANTICORE \u00B7 SETTLED'});
+    }
     // (28 Nov) the Manticore: the crate, or the news
     if(ship.charter && ship.charter.job === 'manticore' && ship.charter.state === 'home'){
       const whole = (ship.charter.hpFrac == null ? 1 : ship.charter.hpFrac) >= 0.6;
@@ -20380,6 +20506,8 @@ function portTalk(cv){
   }
   if(cv.name === 'Hesper Dunmore'){
     const st = charterSt();
+    const nw = newsForHesper();   // (4 Dec) what landed in Bay 3 this week
+    if(nw && st !== 'ticket' && st !== 'home' && st !== 'news'){ nw.said = true; shipSave(); return showEventModal('HESPER DUNMORE', nw.hesper, close); }
     if(st === 'ticket' && passageHeld() && charterJob() === 'qilin'){
       return showEventModal('HESPER DUNMORE',
         'She reads this cube, which she did not do for the last one. \u201CErina\u2019s passage. She pays up front too, and she is not paying for your odds; she is paying for the animal\u2019s. Tallis. Thirty seconds out, thirty back, and whatever you bring home goes in the hold, not on the bridge. Bay 3.\u201D',
@@ -20607,7 +20735,7 @@ function chronicle(kind, text){
   shipSave();
 }
 const CHRON_TINTS = {contract: '#6fd6ff', combat: '#e0483e', crew: '#9fe08e',
-  trade: 'rgba(232,224,204,.6)', ship: '#d4a843', event: '#b06ae0'};
+  trade: 'rgba(232,224,204,.6)', ship: '#d4a843', event: '#b06ae0', news: '#e0c070'};   // (4 Dec) news: what the salvage hulls bring in
 function openChronicle(){
   if(!document.body || !document.body.appendChild) return false;
   let ov = document.getElementById('chronWin');
@@ -21411,7 +21539,7 @@ function followRun(ent, dt, isPlayer){
       const bowl = (o) => {
         if(run.ram.hit.has(o)) return; run.ram.hit.add(o);
         const dmg = ARCHETYPES[ent.type].melee * 0.5;
-        if(o.stats){ const sp2 = applyDamage(o, dmg); addStress(o, dmg * 1.6); o.hitFlash = 1; addPopup(o.x, o.y - o.r - 8, 'BOWLED OVER \u00B7 ' + sp2.flesh.toFixed(1), '#e0483e'); if(o.hp <= 0) charDown(o); else updateHud(); }
+        if(o.stats){ const sp2 = applyDamage(o, dmg); addStress(o, dmg * 1.6); o.hitFlash = 1; o.bowled = true; addPopup(o.x, o.y - o.r - 8, 'BOWLED OVER \u00B7 ' + sp2.flesh.toFixed(1), '#e0483e'); if(o.hp <= 0) charDown(o); else updateHud(); }
         else { applyDamage(o, dmg); o.hitFlash = 1; addPopup(o.x, o.y - o.r - 8, 'BOWLED OVER \u00B7 ' + dmg.toFixed(0), '#e0483e'); if(o.hp <= 0) kill(o, null); else addStress(o, dmg * 1.6); }
         const a = Math.atan2(o.y - ent.y, o.x - ent.x) + (Math.random() - 0.5) * 0.6, push = ent.r + o.r + 14;
         const nx = ent.x + Math.cos(a) * push, ny = ent.y + Math.sin(a) * push;
