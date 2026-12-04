@@ -188,6 +188,9 @@ Stubbed DOM + canvas evaluates the real script. Key facts:
 - Caveats: the beat makes him a constable for four hours, so he will collar thieves and could be shot as the law; the `deal` on a night the crew is elsewhere still happens (the abstract off-screen day is only the clock, not simulated events); Sable has one line.
 - Test `LV1` (pressures, the badge offer with Marek walking up, the deputy's day and beat, the courier's offer, the deal night watched by the crew and a badge, the report, the arrest, the shift respecting the cells, save/load/reset). 415 tests.
 
+### The banners (4 Dec) · slim cards, not gold lettering
+Ben: the big gold text across the glass on an objective looked a mess. `#missionBanner` (showMissionBanner / showBannerLater) is now a slim dark card under the top row (top 74px, centred, gold left rule, small-caps kind line and the name; `.done` turns the rule green). The plain `#banner` (showBanner) is a slim strip beneath it (top 144px) in the same idiom; only `.big` (the slam: ambushes and the like) still takes the middle of the glass in Cinzel. No call sites changed.
+
 ### The Manticore Run, stage four (30 Nov) · Rusk, Borr and Gorr
 - **The signs came down** (`REACH_LEVEL.labels: []`; `drawLevelLabels` stays for a later signpost). Ben: words floating on the street made no sense.
 - **The cast** (`REACH_CAST`, registered in `gangRegister`, built by `makeNamedFoe`): Captain Rusk (Amarok, revolver, hp 30), Borr and Gorr (Minotaurs, hp 44, r 14, Borr an autogun, Gorr a sawn-off; original roster only). `reachCastPlace(L)` runs from the loader after the scatter when `L.castSpots` exists: the three together at one of three spots (his house, the Hook and Eye, the workshop), never within 300 of the animal's start; `e.reach` is `rusk|borr|gorr`, side gang, jumpy, `showDoing` (labels over heads, stacked when they overlap), bio and story on the inspect card. `reachRusk()`, `reachGuard(which)`, `reachCast()`.
