@@ -4856,7 +4856,9 @@ function layout(){
 
   const px0 = W * L.player.x, py0 = H * L.player.y;
 
-  s.walls = L.walls.map(w => ({
+  // (Ben, 4 Dec) variable starts: the opening is drawn before the walls go up, so the walls can belong to it
+  s.reachStart = L.variable ? reachStartRoll(L) : null;
+  s.walls = L.walls.filter(w => !w.when || (s.reachStart && s.reachStart.since === w.when)).map(w => ({
     x: w.x*W, y: w.y*H,
     w: Math.max(14, w.w*W),
     h: Math.max(14, w.h*H),
@@ -4890,7 +4892,7 @@ function layout(){
   s.pickups = L.pickups ? L.pickups.map(p => ({x: p.x * W, y: p.y * H, r: p.r * Math.min(W, H), label: p.label})) : null;
   if(s.pickups){ s.extract = null; s.pickupNamed = false; }
   s.spawners = L.spawners ? L.spawners.map(p => ({x: p.x * W, y: p.y * H, label: p.label})) : null;
-  s.reinforced = 0; s.lastReinforce = 0;
+  s.reinforced = 0; s.lastReinforce = 0; s.gangDead = 0; s.bloodTrail = null; s.wreckSmoke = false;
   s.everAlerted = false;
   s.noiseRings = [];
   s.civs = [];
@@ -5002,6 +5004,7 @@ function layout(){
   for(const w of s.walls) if(w.door && w.hp == null){ w.hp = w.maxHp = 30; }
   if(L.scatter) scatterEnemies(L);   // (Ben, 26 Nov) the settlement is never the same twice: the animal and the people start somewhere else
   if(L.castSpots) reachCastPlace(L);   // (30 Nov) and the captain and his Minotaurs, somewhere the animal is not
+  if(s.reachStart) reachStartApply(L);   // (4 Dec) her condition, the hour, the gang's shape
   if(s._chests && s._chests.length){ for(const ch of s._chests) s.enemies.push(ch); s._chests = null; }   // the strongboxes go down after the people
 
   // the range issues its own iron: survives boot-time resize re-racks
@@ -5852,7 +5855,7 @@ function showBrief(){
   el.innerHTML = '<div class="bissuer">' + iss.head + '</div>' +
     '<div class="bname">' + L.name + '</div>' +
     (L.client && iss !== ISSUERS.none ? '<div class="bclient">Client \u00B7 ' + L.client + '</div>' : '') +
-    '<div class="btext">' + (L.brief || '') + '</div>' +
+    '<div class="btext">' + (L.brief || '') + (state.reachStart && state.reachStart.brief ? '<br><br><span style="color:#e0a33e">' + state.reachStart.brief + '</span>' : '') + '</div>' +
     '<div class="bobj">Objective · ' + (L.objective ||
       (L.package ? 'Retrieve the package · deliver it to extraction' : 'Neutralise all hostiles')) + '</div>' +
     (L.secondaries ? '<div class="bsec"><div class="bsechead">Bonus objectives</div>' +
@@ -11870,6 +11873,101 @@ const REACH_CAST = [
    bio: 'Rusk\u2019s other bodyguard, the enthusiast. Delighted to be working for a successful gang and, at first, delighted by the idea of a Manticore. His loyalty to his brother outranks his loyalty to the captain by a distance.',
    story: 'He goes at the animal when it is near and at the crew when he sees them. Watching her tear through armed Blackhooks takes some of the shine off. Hurt his brother and he forgets everything but you.'},
 ];
+// (Ben, 4 Dec) variable starts. Three dials, three settings each, drawn per deploy: her condition, the hour since the crash, the shape of the gang.
+// Fresh chaos and a coordinated hunt do not go together; that draw is re-rolled.
+const REACH_STARTS = {
+  her: ['healthy', 'injured', 'exhausted'],
+  since: ['minutes', 'hours', 'day'],
+  gang: ['coordinated', 'scattered', 'panic'],
+};
+function reachStartRoll(L){
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const r = Object.assign({her: pick(REACH_STARTS.her), since: pick(REACH_STARTS.since), gang: pick(REACH_STARTS.gang)}, L.forceStart || {});   // forceStart: the harness, or a dev wanting one opening
+  if(r.since === 'minutes' && r.gang === 'coordinated') r.gang = Math.random() < 0.5 ? 'scattered' : 'panic';
+  if(r.since === 'day' && r.gang === 'panic') r.gang = 'scattered';   // a day in, the panic has either organised or run
+  const herLine = {healthy: 'She is unhurt, as far as anyone has seen.', injured: 'Somebody put a round in her yesterday; she is bleeding, and the trail is on the ground.', exhausted: 'She has been running all night. She is spent, and looking for somewhere dark.'}[r.her];
+  const sinceLine = {minutes: 'The transport came down minutes ago. The wreck is still burning and the town has not worked out what it is yet.', hours: 'The transport came down this morning. The Blackhooks have had hours to get frightened and then angry.', day: 'The transport came down yesterday. There are bodies in the streets, barricades across the lanes, and a captain who has run out of people to shout at.'}[r.since];
+  const gangLine = {coordinated: 'The Blackhooks have formed a hunting party and put lookouts on the yard. Follow the noise.', scattered: 'The Blackhooks are hunting her, hiding from her and running from her, in roughly equal parts.', panic: 'Nobody is hunting her. The Blackhooks are hiding, or running, and anyone who comes in off the roads will come to the shooting.'}[r.gang];
+  r.brief = sinceLine + ' ' + gangLine + ' ' + herLine;
+  r.label = r.since.toUpperCase() + ' \u00B7 ' + r.gang.toUpperCase() + ' \u00B7 ' + r.her.toUpperCase();
+  return r;
+}
+function reachStartApply(L){
+  const s = state, r = s.reachStart; if(!r) return;
+  const m = s.enemies.find(e => e.type === 'manticore');
+  const gang = s.enemies.filter(e => e.side === 'gang' && !e.reach && e.alive);
+  const shuffle = a => { for(let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const spots = (L.scatter && L.scatter.spots || []).map(p => ({x: p.x * W, y: p.y * H, inside: !!p.inside}));
+  const taken = (x, y) => s.enemies.some(o => o.alive && Math.hypot(o.x - x, o.y - y) < 40);
+  // her condition
+  if(m){
+    m.needs = m.needs || {hunger: MANTICORE.hungerStart, fatigue: 0};
+    if(r.her === 'injured'){
+      m.hp = Math.round(m.maxHp * 0.7); m.needs.fatigue = 45;
+      // the blood trail: from another of her starts to where she lies now, dripped every forty pixels
+      const starts = (L.scatter && L.scatter.starts || []).map(p => ({x: p.x * W, y: p.y * H})).filter(p => Math.hypot(p.x - m.x, p.y - m.y) > 300 && Math.hypot(p.x - m.x, p.y - m.y) < 1400);
+      const from = starts.length ? shuffle(starts)[0] : null;
+      if(from){
+        const g = buildMoveGraph(m); const path = findPath({x: from.x, y: from.y}, {x: m.x, y: m.y}, g);
+        const pts = []; const seq = path && path.length > 1 ? path : [from, {x: m.x, y: m.y}];
+        for(let k = 0; k + 1 < seq.length; k++){ const a = seq[k], b = seq[k + 1]; const d = Math.hypot(b.x - a.x, b.y - a.y); for(let t = 0; t < d; t += 40){ pts.push({x: a.x + (b.x - a.x) * t / d + (Math.random() - 0.5) * 14, y: a.y + (b.y - a.y) * t / d + (Math.random() - 0.5) * 14, r: 3 + Math.random() * 4}); } }
+        s.bloodTrail = pts;
+      }
+    }
+    if(r.her === 'exhausted'){ m.needs.fatigue = 72; m.lyingUp = true; m.doing = 'SPENT \u00B7 LOOKING FOR THE DARK'; }
+    if(r.since === 'day'){ m.needs.hunger = 20; m.needs.fatigue = Math.max(m.needs.fatigue, 60); m.lyingUp = true; m.doing = 'FED \u00B7 LYING UP'; }
+  }
+  // the hour
+  if(r.since === 'minutes'){
+    for(const e of gang) if(e.job === 'hunt') e.job = Math.random() < 0.5 ? 'hide' : 'flee';
+    s.lastReinforce = 3;   // the roads stay empty for the first turns
+    // two salvagers still inside the wreck, who do not know yet
+    const wreck = [{x: 0.885, y: 0.47}, {x: 0.925, y: 0.44}];
+    for(let i = 0; i < wreck.length; i++){ const x = wreck[i].x * W, y = wreck[i].y * H; if(!openGround(x, y, 10) || taken(x, y)) continue; const e = foeAt('scrapper', x, y); e.side = 'gang'; e.job = 'hide'; e.faction = 'THE BLACKHOOKS'; e.name = ['Half-Pint', 'Old Sallow'][i]; e.jumpy = false; e.alert = 'unaware'; e.extra = true; s.enemies.push(e); }
+    s.wreckSmoke = true;
+  }
+  if(r.since === 'day'){
+    // the dead in the streets: the town is thinner, and it has already counted
+    const live = shuffle(gang.slice());
+    let killN = Math.max(0, live.length - 9);
+    for(const e of live){ if(killN <= 0) break; e.alive = false; e.hp = 0; e.dead = true; e.deadAt = -1; killN--; s.gangDead = (s.gangDead || 0) + 1; }
+    for(const e of gang) if(e.alive && e.job === 'hide' && Math.random() < 0.5) e.job = 'hunt';
+  }
+  // the gang's shape
+  if(r.gang === 'coordinated'){
+    const open = shuffle(spots.filter(p => !p.inside && (!m || Math.hypot(p.x - m.x, p.y - m.y) > 500)));
+    const sp = open[0] || null;
+    const hunters = shuffle(gang.filter(e => e.alive && e.type !== 'lookout')).slice(0, 6);
+    hunters.forEach((e, i) => { e.job = 'hunt'; e.party = true; if(sp){ const a = (i / 6) * Math.PI * 2; let x = sp.x + Math.cos(a) * 44, y = sp.y + Math.sin(a) * 44; if(!openGround(x, y, e.r)){ x = sp.x; y = sp.y; } e.x = x; e.y = y; } });
+    for(const e of gang) if(e.alive && !e.party) e.job = e.type === 'lookout' ? 'hunt' : 'hide';
+    const yard = [{x: 0.86, y: 0.23}, {x: 0.92, y: 0.26}];
+    gang.filter(e => e.alive && e.type === 'lookout').slice(0, 2).forEach((e, i) => { const x = yard[i].x * W, y = yard[i].y * H; if(openGround(x, y, e.r) && !taken(x, y)){ e.x = x; e.y = y; e.posted = true; } e.job = 'hunt'; });
+  }
+  if(r.gang === 'panic'){
+    for(const e of gang) if(e.alive) e.job = Math.random() < 0.55 ? 'hide' : 'flee';
+  }
+  chronicle('event', 'Rusk\u2019s Reach, as found: ' + r.label.toLowerCase().replace(/ \u00B7 /g, ', ') + '.');
+}
+// the blood on the ground, under the fog like everything else on the ground
+function drawWreckSmoke(){
+  if(!state.wreckSmoke || state.shipDeck) return;
+  const L = currentLevel(); if(!L.player) return;
+  const t = performance.now() / 1000;
+  ctx.save();
+  for(let i = 0; i < 7; i++){
+    const ph = (t * 0.35 + i * 0.41) % 1;
+    const x = L.player.x * W - 60 + i * 22 + Math.sin(t * 0.7 + i) * 12, y = L.player.y * H - 40 - ph * 170;
+    ctx.fillStyle = 'rgba(70,60,56,' + (0.22 * (1 - ph)).toFixed(2) + ')';
+    ctx.beginPath(); ctx.arc(x, y, 14 + ph * 36, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawBloodTrail(){
+  const pts = state.bloodTrail; if(!pts || !pts.length || state.shipDeck) return;
+  ctx.save();
+  for(const p of pts){ ctx.fillStyle = 'rgba(120,20,18,.55)'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+}
 function reachCast(){ return (state.enemies || []).filter(e => e.alive && e.reach); }
 function reachRusk(){ return (state.enemies || []).find(e => e.alive && e.reach === 'rusk') || null; }
 function reachGuard(which){ return (state.enemies || []).find(e => e.alive && e.reach === which) || null; }
@@ -11903,7 +12001,7 @@ function ruskState(e){
   const guards = reachCast().filter(o => o.job === 'guard');
   const near = guards.filter(o => Math.hypot(o.x - e.x, o.y - e.y) < 170).length;
   if((beast && dB < 520 && segClearHigh(e.x, e.y, beast.x, beast.y)) || e.hp < e.maxHp * 0.5 || !guards.length) return 'frightened';
-  if((state.gangDead || 0) >= 2 && near < 2) return 'angry';
+  if((state.gangDead || 0) >= 2 && (near < 2 || (state.gangDead || 0) >= 6)) return 'angry';   // enough dead and no guard is comfort enough
   if(near >= 1) return 'confident';
   return 'angry';
 }
@@ -12237,6 +12335,7 @@ const REACH_LEVEL = {
   // the roads in: Blackhooks who were out on the salvage runs come back to the noise
   spawners: [{x: 0.30, y: 0.05, label: 'the north road'}, {x: 0.045, y: 0.50, label: 'the west gate'}, {x: 0.60, y: 0.95, label: 'the south lane'}],
   reinforce: {from: 3, every: 4, cap: 10, size: [2, 3]},
+  variable: true,
   // (30 Nov) the ground signs came down: words floating on the street made no sense. A sign wants a signpost; later.
   labels: [],
   // (30 Nov) the cast: Rusk and the twins start together, in one of three places, never where the animal starts
@@ -12381,6 +12480,8 @@ const REACH_LEVEL = {
     {x: 0.88, y: 0.66, w: 0.035, h: 0.018},
     {x: 0.08, y: 0.92, w: 0.035, h: 0.018},
     {x: 0.92, y: 0.9, w: 0.035, h: 0.018},
+    // (4 Dec) a day on: the Blackhooks have barricaded two lanes with what was to hand (only in that draw)
+    {x: 0.27, y: 0.30, w: 0.06, h: 0.016, when: 'day'}, {x: 0.465, y: 0.63, w: 0.09, h: 0.016, when: 'day'},
     // crate stacks against the buildings: low cover to move between, never in a doorway
     {x: 0.1218, y: 0.063, w: 0.013, h: 0.017},
     {x: 0.1785, y: 0.063, w: 0.013, h: 0.017},
@@ -13686,6 +13787,11 @@ function gangDecide(e){
     }
   }
   if(e.job === 'hunt' && !crewSeen && beast && !ct){
+    // (4 Dec) a party moves as a party: anyone more than 160 off its centre closes up before closing in
+    if(e.party){
+      const mates = state.enemies.filter(o => o.alive && o.party && o !== e);
+      if(mates.length){ const cx = mates.reduce((a, o) => a + o.x, 0) / mates.length, cy = mates.reduce((a, o) => a + o.y, 0) / mates.length; if(Math.hypot(cx - e.x, cy - e.y) > 160){ const p = goTo({x: cx, y: cy}, arch.moveRange); if(p) return {path: p, shots: 0, patrol: true}; } }
+    }
     // nothing in sight: toward where the animal is, the way a hunting party does
     return {path: goTo(beast, arch.moveRange), shots: 0, patrol: true};
   }
@@ -13936,7 +14042,7 @@ function charterDepart(withHim){
   if(charterJob() === 'manticore'){
     // (28 Nov) no hull on this map: the crew and the crated animal are the cargo, nothing else comes up the ramp
     ship.charter.blood = !!state.quarryDead; ship.charter.hpFrac = state.pkg ? (state.pkg.hpFrac == null ? 1 : state.pkg.hpFrac) : 0;
-    ship.reach = {day: ship.day || 0, ruskDead: !reachRusk(), borrDead: !reachGuard('borr'), gorrDead: !reachGuard('gorr'), gangDead: state.gangDead || 0, dye: !!(reachRusk() && reachRusk().dyeShown)};   // (30 Nov) what the town will remember
+    ship.reach = {day: ship.day || 0, ruskDead: !reachRusk(), borrDead: !reachGuard('borr'), gorrDead: !reachGuard('gorr'), gangDead: state.gangDead || 0, dye: !!(reachRusk() && reachRusk().dyeShown), start: state.reachStart ? state.reachStart.label : null};   // (30 Nov) what the town will remember
     chronicle('event', 'Left behind in Rusk\u2019s Reach: ' + (ship.reach.ruskDead ? 'Captain Rusk dead' : 'Captain Rusk alive' + (ship.reach.dye ? ', and russet at the roots' : '')) + '; Borr ' + (ship.reach.borrDead ? 'dead' : 'alive') + '; Gorr ' + (ship.reach.gorrDead ? 'dead' : 'alive') + '; ' + ship.reach.gangDead + ' Blackhooks dead in the streets.');
     const cargo = {enemies: [], civs: [], props: [], squad: {}};
     if(withHim && state.pkg){ const mc = beastMake('manticore', 0.5, 0.42, 'The Manticore'); mc.beast.state = 'down'; mc.darted = true; mc.under = true; mc.hpFrac = ship.charter.hpFrac; cargo.civs.push(mc); }
@@ -16803,7 +16909,7 @@ function castPlacements(){
 // weight for the draw; req {dayMin, lawMin, lawMax, rep:[{fac,min,max}]}; excludes; cast that must be alive;
 // pinned() = already in play across visits; done() = spent for this run. The draw is the ONLY dice here,
 // and it is seeded: the same visit always rolls the same situations.
-const BUILD = '4 Dec \u00B7 THE MANTICORE RUN, STAGE FOUR B';   // stamped in the landing log so a stale file is caught in one glance
+const BUILD = '4 Dec \u00B7 THE MANTICORE RUN, STAGE FIVE';   // stamped in the landing log so a stale file is caught in one glance
 const SITUATIONS = {
   wrongaddress: {name: 'Wrong Address', kind: 'ambient', weight: 2, cast: ['Erina Jones']},
   crate: {
@@ -21724,8 +21830,9 @@ function gangReinforce(){
   const beast = manticoreFoe();
   const near = beast && s.enemies.some(e => e.alive && e.side === 'gang' && Math.hypot(e.x - beast.x, e.y - beast.y) < 700);
   const live = s.squad.filter(c => c.alive && !c.downed);
-  const rally = (beast && near) ? {x: beast.x, y: beast.y} : (s.pkg && !s.pkg.live && s.pkg.carried) ? {x: s.pkg.carried.x, y: s.pkg.carried.y}
-    : live.length ? {x: live.reduce((a, c) => a + c.x, 0) / live.length, y: live.reduce((a, c) => a + c.y, 0) / live.length} : null;
+  const crewPt = live.length ? {x: live.reduce((a, c) => a + c.x, 0) / live.length, y: live.reduce((a, c) => a + c.y, 0) / live.length} : null;
+  const panic = s.reachStart && s.reachStart.gang === 'panic';   // (4 Dec) in a panicked town the roads come to the shooting, not the animal
+  const rally = panic ? crewPt : (beast && near) ? {x: beast.x, y: beast.y} : (s.pkg && !s.pkg.live && s.pkg.carried) ? {x: s.pkg.carried.x, y: s.pkg.carried.y} : crewPt;
   const types = ['wrecker', 'gunhand', 'scrapper', 'gunhand', 'lookout'];
   const made = [];
   for(let i = 0; i < n; i++){
@@ -24086,6 +24193,8 @@ function draw(){
   }
 
   // the fog itself, then ghosts of enemies at their last seen positions
+  drawBloodTrail();
+  drawWreckSmoke();
   drawWoodLife();
   drawFog();
   drawNight();
