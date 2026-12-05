@@ -6005,7 +6005,8 @@ const hs1 = (() => {
   const back = !!hangar && hangar.x > S.rect.x0 * W && hangar.x < S.rect.x1 * W && hangar.y > S.rect.y0 * H && hangar.y < S.rect.y1 * H && hangar.needs === 'charter';
   const openNow = !G.shopLocked('shippers') && G.onDuty('Hesper Dunmore');
   const noStock = G.shopRec('shippers') === null && G.shopRec('erina') !== null;
-  const odds = (G.state.stations || []).some(s => s.id === 'odds') && typeof G.oddsBoard === 'function' && G.crewOdds().odds === '3/1';
+  const oddsSt = (G.state.stations || []).find(s => s.id === 'odds');
+  const odds = !!oddsSt && typeof G.oddsBoard === 'function' && G.crewOdds().odds === '3/1' && G.openGround(oddsSt.x, oddsSt.y, 14) && !!G.findPath({x: W * 0.855, y: H * 0.355}, {x: oddsSt.x, y: oddsSt.y}, G.buildMoveGraph(G.state.squad[0]));   // (5 Dec) reachable from inside, standing room round it
   // walk in through the door gap: the front is reachable from the plaza; the office walls hold otherwise
   const c = G.state.squad[0]; c.x = W * 0.855; c.y = H * 0.42;
   const g = G.buildMoveGraph(c);

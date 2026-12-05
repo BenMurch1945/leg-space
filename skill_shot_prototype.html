@@ -17035,7 +17035,7 @@ function castPlacements(){
 // weight for the draw; req {dayMin, lawMin, lawMax, rep:[{fac,min,max}]}; excludes; cast that must be alive;
 // pinned() = already in play across visits; done() = spent for this run. The draw is the ONLY dice here,
 // and it is seeded: the same visit always rolls the same situations.
-const BUILD = '5 Dec \u00B7 THE SHIPPERS';   // stamped in the landing log so a stale file is caught in one glance
+const BUILD = '5 Dec \u00B7 THE SHIPPERS B';   // stamped in the landing log so a stale file is caught in one glance
 const SITUATIONS = {
   wrongaddress: {name: 'Wrong Address', kind: 'ambient', weight: 2, cast: ['Erina Jones']},
   crate: {
@@ -17689,7 +17689,7 @@ const SHOPS = {
   // a desk, an odds board, and the door to Bay 3, which opens for a passage paid.
   shippers: {keeper: 'Hesper Dunmore', lock: 'shippers', shelves: [], label: 'The Shippers', his: 'her', benchLabel: 'AT THE BAY DOOR',
     anchors: {door_out: {x: 0.855, y: 0.392}, door_in: {x: 0.855, y: 0.352}, counter: {x: 0.865, y: 0.315}, bench: {x: 0.915, y: 0.345},
-      lockers: {x: 0.815, y: 0.27}, store: {x: 0.815, y: 0.27}, sign: {x: 0.89, y: 0.352}, odds: {x: 0.84, y: 0.252}},
+      lockers: {x: 0.815, y: 0.27}, store: {x: 0.815, y: 0.27}, sign: {x: 0.89, y: 0.352}, odds: {x: 0.84, y: 0.278}},
     front: {x0: 0.80, y0: 0.335, x1: 0.954, y1: 0.372}, rect: {x0: 0.80, y0: 0.24, x1: 0.954, y1: 0.372}},
 };
 // the shop record for a SHOPS key, created if the floor has not been looked at yet
@@ -25787,7 +25787,7 @@ const CROSS_PORT = {
     {x: 0.780, y: 0.8200, w: 0.035, h: 0.0240},
     {x: 0.140, y: 0.7800, w: 0.030, h: 0.0220},
   ],
-  stations: [{x: 0.462, y: 0.592, id: 'board'}, {x: 0.84, y: 0.252, id: 'odds'}],   // (Ben, 23 Nov) the board stands beside where the crew arrive, not across the plaza; (5 Dec) Hesper's odds board on the north wall of the Shippers
+  stations: [{x: 0.462, y: 0.592, id: 'board'}, {x: 0.84, y: 0.278, id: 'odds'}],   // (Ben, 23 Nov) the board stands beside where the crew arrive, not across the plaza; (5 Dec) Hesper's odds board on the north wall of the Shippers
   doors: [
     {x: 0.50, y: 0.066, to: 'lanes', label: 'MARKET LANES'},
     {x: 0.50, y: 0.934, to: null, label: 'TRANSIT CONCOURSE'},
