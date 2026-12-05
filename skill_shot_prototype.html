@@ -2548,6 +2548,7 @@ function exitRange(){
 // The Orrix, deck plan v1: a bird in negative space. Beak = bridge, spine corridor,
 // two wing pairs (armoury/med fore, berths/hold aft), engines at the tail.
 // the hired ship: GCAT registry CSV-7731 Provident Carriage, which nobody has ever called her. Hesper calls her the Gannet.
+// (5 Dec) the Shippers is a shop on the Cross now: walls, a door Hesper locks at ten to seven, the hangar door at the back of it.
 const GANNET_NAME = 'the Gannet';
 const GANNET_REG = 'CSV-7731 PROVIDENT CARRIAGE';
 // (Ben, 5 Nov) the Gannet, redrawn to his sketch: an engine block astern with four pods at its corners, a narrow neck,
@@ -4679,6 +4680,7 @@ function deckStation(st, who){
     return true;
   }
   if(st.id === 'cells'){ cellsConsole(); return true; }
+  if(st.id === 'odds'){ oddsBoard(); return true; }
   if(st.id === 'locker'){ lockerOpen(); return true; }
   if(st.id === 'bridge'){
     document.getElementById('roster').classList.remove('hidden');
@@ -12027,6 +12029,27 @@ function drawBloodTrail(){
 }
 // (Ben, 4 Dec) the aftermath, part one. News from Orven: dated notes queued when the Gannet lifts, posted to the chronicle when their
 // day comes, and repeated by Hesper (who hears everything that lands in Bay 3) the next time the crew talk to her.
+// (Ben, 5 Dec) Hesper's book: the crews she has money on and the odds she gives them. The Orrix's line moves with its record.
+function crewOdds(){
+  const ms = ship.missions || {};
+  let done = 0, lost = 0;
+  for(const k in ms){ const st = ms[k] && ms[k].state; if(st === 'done') done++; else if(st === 'blood' || st === 'grief' || st === 'lost' || st === 'taken') lost++; }
+  const dead = SQUAD_DEFS.filter(d => d.dead).length;
+  const m = moodOf('Hesper Dunmore');
+  let score = 2 + done * 1.2 - lost * 1.5 - dead * 0.8 + (m ? m.t * 0.5 : 0);   // higher is shorter odds
+  const table = [[6, '1/2', 'The safe money. Dull, but it pays.'], [4.5, 'EVENS', 'Comes back. Usually loud.'], [3, '2/1', 'Comes back more often than not.'], [1.5, '3/1', 'The house is not sure yet.'], [0, '5/1', 'My favourite bad bet.'], [-1.5, '8/1', 'Flying them anyway.'], [-99, '20/1', 'I would not, if I were you.']];
+  const row = table.find(r => score >= r[0]) || table[table.length - 1];
+  return {odds: row[1], line: row[2], done, lost, dead};
+}
+function oddsBoard(){
+  const me = crewOdds();
+  const others = [['THE MERRY GRAVE', '3/1', 'Lose one every trip. Never the same one.'], ['SALT & SORROW', '4/1', 'Good crew. Bad ship.'], ['DANSKE\u2019S LOT', '6/4', 'They come back. I do not ask how.'], ['THE LANTERN', 'EVENS', 'Dull, careful, rich.']];
+  const rows = [['THE ORRIX', me.odds, me.line, true]].concat(others.map(o => [o[0], o[1], o[2], false]));
+  const html = '<div style="font:700 10px Space Grotesk,sans-serif;letter-spacing:.2em;color:#8a93b8;margin-bottom:8px">WHO COMES BACK \u00B7 HESPER\u2019S BOOK</div><table style="border-collapse:collapse;width:100%">' +
+    rows.map(r => '<tr style="' + (r[3] ? 'color:#e0c070' : 'color:rgba(232,224,204,.75)') + '"><td style="padding:5px 12px 5px 0;font:800 12px Cinzel,serif;letter-spacing:.1em">' + r[0] + '</td><td style="padding:5px 12px;font:800 13px Space Grotesk,sans-serif">' + r[1] + '</td><td style="padding:5px 0;font:500 12px Space Grotesk,sans-serif;font-style:italic">' + r[2] + '</td></tr>').join('') + '</table>' +
+    '<div style="margin-top:10px;font:500 11px Space Grotesk,sans-serif;color:#8a93b8">Chalk, in her hand. ' + (me.done + me.lost ? 'Contracts flown: ' + me.done + ' back, ' + me.lost + ' not.' : 'Nothing flown yet; the line is a guess.') + (me.dead ? ' Operators lost: ' + me.dead + '.' : '') + '</div>';
+  return showEventModal('THE ODDS BOARD', '', [{label: 'CLOSE', cb: () => {}}], {html});
+}
 function newsQueue(due, text, hesper){ ship.news = ship.news || []; ship.news.push({due, text, hesper: hesper || null, posted: false, said: false}); }
 function newsTick(){
   if(!ship.news || !ship.news.length) return 0;
@@ -17012,7 +17035,7 @@ function castPlacements(){
 // weight for the draw; req {dayMin, lawMin, lawMax, rep:[{fac,min,max}]}; excludes; cast that must be alive;
 // pinned() = already in play across visits; done() = spent for this run. The draw is the ONLY dice here,
 // and it is seeded: the same visit always rolls the same situations.
-const BUILD = '4 Dec \u00B7 THE MANTICORE RUN, STAGE SIX';   // stamped in the landing log so a stale file is caught in one glance
+const BUILD = '5 Dec \u00B7 THE SHIPPERS';   // stamped in the landing log so a stale file is caught in one glance
 const SITUATIONS = {
   wrongaddress: {name: 'Wrong Address', kind: 'ambient', weight: 2, cast: ['Erina Jones']},
   crate: {
@@ -17662,9 +17685,15 @@ const SHOPS = {
     anchors: {door_out: {x: 0.61, y: 0.635}, door_in: {x: 0.61, y: 0.69}, counter: {x: 0.603, y: 0.742}, bench: {x: 0.645, y: 0.9},
       lockers: {x: 0.574, y: 0.895}, store: {x: 0.585, y: 0.9}, zoo: {x: 0.645, y: 0.9}, sign: {x: 0.645, y: 0.678}},
     front: {x0: 0.552, y0: 0.73, x1: 0.668, y1: 0.80}, rect: {x0: 0.54, y0: 0.66, x1: 0.68, y1: 0.95}},
+  // (Ben, 5 Dec) the Shippers: Hesper's office on the east side of the Cross, with the hangar door at the back of it. No stock, no shelves;
+  // a desk, an odds board, and the door to Bay 3, which opens for a passage paid.
+  shippers: {keeper: 'Hesper Dunmore', lock: 'shippers', shelves: [], label: 'The Shippers', his: 'her', benchLabel: 'AT THE BAY DOOR',
+    anchors: {door_out: {x: 0.855, y: 0.392}, door_in: {x: 0.855, y: 0.352}, counter: {x: 0.865, y: 0.315}, bench: {x: 0.915, y: 0.345},
+      lockers: {x: 0.815, y: 0.27}, store: {x: 0.815, y: 0.27}, sign: {x: 0.89, y: 0.352}, odds: {x: 0.84, y: 0.252}},
+    front: {x0: 0.80, y0: 0.335, x1: 0.954, y1: 0.372}, rect: {x0: 0.80, y0: 0.24, x1: 0.954, y1: 0.372}},
 };
 // the shop record for a SHOPS key, created if the floor has not been looked at yet
-function shopRec(sk){ const S = SHOPS[sk]; if(!S) return null; return ship.district === 'cross' ? shopOf(S.shelves[0]) : shopByKeeper(S.keeper); }
+function shopRec(sk){ const S = SHOPS[sk]; if(!S) return null; if(!S.shelves || !S.shelves.length) return null; return ship.district === 'cross' ? shopOf(S.shelves[0]) : shopByKeeper(S.keeper); }   // (5 Dec) an office keeps no stock
 // ---- the signs (Ben, 5 Nov): a plaque inside each door. The first time the crew walks in it opens as a card, the way an
 // operator's service dossier does; after that the plaque's hover gives the short of it and a click reopens the card. ----
 const SHOP_DOSSIER = {
@@ -17677,6 +17706,15 @@ const SHOP_DOSSIER = {
     sells: 'Dart rifles, goads, screamers, sawn-offs. Prices on the tags; her mood moves them.',
     buys: 'Catching kit only (darts, goads, screamers), clean. Nothing with a cannon\u2019s bore and nothing with somebody else\u2019s name on it.',
     how: 'Trade at the counter, in hours (07:00 to 19:50). Erina serves; when she is through the back, Juni does. Ask her for the ledger: every animal she is after, with stars for how hard. The cages are open to crews she trusts. There is a button under the counter and Juni knows where it is.',
+  },
+  shippers: {
+    sign: 'THE SHIPPERS', tag: 'Hulls for hire, pilots for hire. Deposit in advance, on account of the odds.',
+    owner: 'Hesper Dunmore', staff: [],
+    story: 'A long office on the east side of the Cross with the hangar behind it: a desk, a board of odds in chalk, and a door to Bay 3 that opens for a passage paid. ' +
+      'Hesper Dunmore books hulls to places the Orrix cannot or should not go, and bets on who comes back. The winch crew who work the bay come and go through the back.',
+    sells: 'Passages, when somebody is paying for them. Nothing across the desk today.',
+    buys: 'Hulls, when you have one to sell. Nothing smaller.',
+    how: 'Talk at the desk, in hours (07:00 to 18:50). Show her a passage cube and she unbolts the hangar door behind her. The board on the north wall is her book: the crews she has money on, and the odds she gives them. Yours is on it.',
   },
   tarn: {
     sign: 'TARN\u2019S ARMS', tag: 'Gunsmith. Everything on the shelf works.',
@@ -17978,6 +18016,13 @@ const ROUTINES = {
   Juni: {shop: 'erina', helper: true, day: [
     {at: 7 * 60 + 5, do: 'help'},
     {at: 19 * 60 + 55, do: 'evening'},
+  ]},
+  // (5 Dec) Hesper opens at seven and locks at ten to seven; no stock to carry
+  'Hesper Dunmore': {shop: 'shippers', day: [
+    {at: 7 * 60, do: 'open'},
+    {at: 7 * 60 + 4, do: 'floor'},
+    {at: 18 * 60 + 50, do: 'close'},
+    {at: 19 * 60, do: 'evening'},
   ]},
 };
 const TARN_DEF = {name: 'Tarn', kind: 'minotaur', cls: 'breaker', sex: 'm', color: '#c96b3e', race: 'MINOTAUR',
@@ -25686,6 +25731,13 @@ const CROSS_PORT = {
     {x: 0.540, y: 0.6600, w: 0.050, h: 0.0095, high: true},
     {x: 0.630, y: 0.6600, w: 0.050, h: 0.0095, high: true},
     {x: 0.590, y: 0.6600, w: 0.040, h: 0.0095, high: true, lock: 'erina'},   // the front door: a wall until Erina unlocks it
+    // (5 Dec) the Shippers: Hesper's office against the east wall, the hangar door inside it
+    {x: 0.800, y: 0.240, w: 0.154, h: 0.009, high: true},
+    {x: 0.800, y: 0.240, w: 0.006, h: 0.135, high: true},
+    {x: 0.800, y: 0.3655, w: 0.035, h: 0.0095, high: true},
+    {x: 0.875, y: 0.3655, w: 0.079, h: 0.0095, high: true},
+    {x: 0.835, y: 0.3655, w: 0.040, h: 0.0095, high: true, lock: 'shippers'},   // the front door: a wall until Hesper unlocks it
+    {x: 0.838, y: 0.332, w: 0.054, h: 0.012},   // her desk
     {x: 0.540, y: 0.9400, w: 0.140, h: 0.0095, high: true},
     {x: 0.540, y: 0.6600, w: 0.006, h: 0.2895, high: true},
     {x: 0.674, y: 0.6600, w: 0.006, h: 0.2895, high: true},
@@ -25735,7 +25787,7 @@ const CROSS_PORT = {
     {x: 0.780, y: 0.8200, w: 0.035, h: 0.0240},
     {x: 0.140, y: 0.7800, w: 0.030, h: 0.0220},
   ],
-  stations: [{x: 0.462, y: 0.592, id: 'board'}],   // (Ben, 23 Nov) the board stands beside where the crew arrive, not across the plaza
+  stations: [{x: 0.462, y: 0.592, id: 'board'}, {x: 0.84, y: 0.252, id: 'odds'}],   // (Ben, 23 Nov) the board stands beside where the crew arrive, not across the plaza; (5 Dec) Hesper's odds board on the north wall of the Shippers
   doors: [
     {x: 0.50, y: 0.066, to: 'lanes', label: 'MARKET LANES'},
     {x: 0.50, y: 0.934, to: null, label: 'TRANSIT CONCOURSE'},
@@ -25745,7 +25797,7 @@ const CROSS_PORT = {
     {x: 0.942, y: 0.755, to: null, label: 'FREIGHT QUARTER'},
     {x: 0.760, y: 0.855, to: null, den: 'whyme', label: 'TALLOW STREET UNIT'},
     {x: 0.875, y: 0.845, to: null, den: 'warren', label: 'SERVICE HATCH'},
-    {x: 0.925, y: 0.335, to: 'hangar', label: 'HANGAR DOOR', needs: 'charter'},
+    {x: 0.925, y: 0.300, to: 'hangar', label: 'HANGAR DOOR', needs: 'charter'},   // (5 Dec) at the back of the Shippers
     {x: 0.820, y: 0.066, to: 'station', label: 'CONSTABULARY', noCrowd: true},   // the tide does not come and go through a police station
     // (Ben, 3 Nov) Erina's zoo room: five space-distortion cages, each a whole country folded into a cupboard. Three are lit.
     {x: 0.628, y: 0.852, to: 'cage_grass', label: 'THE GRASSLAND', noCrowd: true, cage: 'grass'},
